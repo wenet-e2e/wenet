@@ -16,6 +16,9 @@ import torchaudio
 def load_audio(file, frame_offset: int = 0, num_frames: int = -1):
     """Like torchaudio.load with its defaults: returns a float32 waveform
     of shape (channels, frames), scaled to [-1, 1], and the sample rate.
+    For wav the samples are the ones torchaudio.load returns. Opus is
+    decoded at the rate it was encoded from, where torchaudio's FFmpeg and
+    sox backends decoded it at 48 kHz.
 
     Args:
         file: path or file-like object
