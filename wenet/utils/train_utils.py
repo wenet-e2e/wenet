@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import copy
+import datetime
 import json
 import logging
 import os
@@ -340,6 +341,7 @@ def check_modify_and_save_config(args, configs, symbol_table):
     configs['output_dim'] = configs['vocab_size']
 
     configs['train_engine'] = args.train_engine
+    configs['timeout'] = args.timeout
     configs['use_amp'] = args.use_amp
     configs['model_dir'] = args.model_dir
     configs['save_states'] = args.save_states
@@ -666,7 +668,8 @@ def wenet_join(group_join, info_dict):
         #   managed by Deepspeed in this group, it's highly likely to cause
         #   communication chaos, resulting in hard-to-troubleshoot hangs.
         dist.monitored_barrier(group=group_join,
-                               timeout=group_join.options._timeout)
+                               timeout=datetime.timedelta(
+                                   seconds=info_dict['timeout']))
     except RuntimeError as e:
         logging.info("Detected uneven workload distribution: {}\n".format(e) +
                      "Break current worker to manually join all workers, " +
