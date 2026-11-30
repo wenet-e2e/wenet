@@ -25,6 +25,7 @@ Usage:
 """
 
 import argparse
+import io
 import json
 import logging
 import math
@@ -112,7 +113,8 @@ def read_tar(file):
                             data['txt'] = file_obj.read().decode(
                                 'utf8').strip()
                         elif postfix in AUDIO_FORMAT_SETS:
-                            waveform, sample_rate = load_audio(file_obj)
+                            waveform, sample_rate = load_audio(
+                                io.BytesIO(file_obj.read()))
                             # single channel
                             data['wav'] = waveform.numpy()[0, :]
                             data['sample_rate'] = sample_rate
