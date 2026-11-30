@@ -7,6 +7,8 @@ torchaudio.load.
 """
 
 import io
+import os
+from typing import Optional
 
 import soundfile as sf
 import torch
@@ -57,10 +59,18 @@ def audio_sample_rate(file) -> int:
 
 
 def save_audio(file, waveform: torch.Tensor, sample_rate: int,
-               format: str = 'wav'):
-    """Write a (channels, frames) waveform: 16-bit PCM for an int16
-    tensor, 32-bit float otherwise (torchaudio.save's defaults for wav)."""
-    subtype = 'PCM_16' if waveform.dtype == torch.int16 else 'FLOAT'
+               format: Optional[str] = None):
+    """Write a (channels, frames) waveform. Without format, soundfile takes
+    it from the file name (a file object needs one). wav is 16-bit PCM for
+    an int16 tensor and 32-bit float otherwise (torchaudio.save's
+    defaults); other formats use soundfile's default subtype."""
+    if format is None and isinstance(file, (str, os.PathLike)):
+        ext = os.path.splitext(os.fspath(file))[1]
+    else:
+        ext = format or ''
+    subtype = None
+    if ext.lstrip('.').lower() == 'wav':
+        subtype = 'PCM_16' if waveform.dtype == torch.int16 else 'FLOAT'
     data = waveform.detach().cpu()
     if data.is_floating_point():
         data = data.float()
