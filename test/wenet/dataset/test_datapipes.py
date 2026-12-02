@@ -1,3 +1,6 @@
+import io
+import tarfile
+
 import pytest
 import torch
 from torch.utils.data import datapipes
@@ -5,7 +8,8 @@ from torch.utils.data.datapipes.iter import IterableWrapper
 from functools import partial
 
 from wenet.dataset.datapipes import (InterlaveDataPipe, RepeatDatapipe,
-                                     SortDataPipe, WenetRawDatasetSource,
+                                     SortDataPipe, TarsDataPipe,
+                                     WenetRawDatasetSource,
                                      WenetTarShardDatasetSource)
 from wenet.dataset.processor import (DynamicBatchWindow, decode_wav, padding,
                                      parse_json, compute_fbank,
@@ -246,3 +250,38 @@ def test_interleave():
         result.append(batch)
 
     assert expected == result
+
+
+def _tar_stream(entries):
+    """A one-shard in-memory tar with the given (name, payload) entries."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode='w') as tar:
+        for name, payload in entries:
+            info = tarfile.TarInfo(name)
+            info.size = len(payload)
+            tar.addfile(info, io.BytesIO(payload))
+    buffer.seek(0)
+    return buffer
+
+
+@pytest.mark.parametrize("bad_first", [True, False])
+def test_tar_file_and_group_drops_an_unparsable_example(bad_first):
+    """An example whose txt is not utf8 is dropped wherever it sits in the tar.
+
+    The error is only detected while reading the file, so the last example of a
+    shard used to be emitted without its ``txt`` field, which later stages
+    (``tokenize`` asserts ``'txt' in sample``) cannot handle.
+    """
+    good = [('utt_good.txt', b'hello'), ('utt_good.wav', b'RIFF')]
+    bad = [('utt_bad.txt', b'\xff\xfe'), ('utt_bad.wav', b'RIFF')]
+    entries = bad + good if bad_first else good + bad
+    source = [{
+        'file_name': 'data.list',
+        'line': 'shard.tar',
+        'stream': _tar_stream(entries)
+    }]
+
+    result = list(TarsDataPipe(source))
+
+    assert [example['key'] for example in result] == ['utt_good']
+    assert result[0]['txt'] == 'hello'
