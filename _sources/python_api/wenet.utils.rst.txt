@@ -12,6 +12,7 @@ Submodules
 .. toctree::
    :maxdepth: 2
 
+   wenet.utils.audio_utils
    wenet.utils.checkpoint
    wenet.utils.class_utils
    wenet.utils.cmvn

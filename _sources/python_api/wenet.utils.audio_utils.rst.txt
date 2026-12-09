@@ -1,0 +1,7 @@
+wenet.utils.audio\_utils module
+===============================
+
+.. automodule:: wenet.utils.audio_utils
+   :members:
+   :undoc-members:
+   :show-inheritance:
