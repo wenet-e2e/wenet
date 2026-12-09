@@ -18,8 +18,10 @@ cpplint==1.6.1
 torch>=2.1.2
 torchaudio>=2.1.2
 tqdm
-deepspeed>=0.14.0
+deepspeed>=0.14.0; platform_system != "Windows"
 librosa
+soundfile
+soxr
 openai-whisper==20231117
 pre-commit==3.5.0
 langid
