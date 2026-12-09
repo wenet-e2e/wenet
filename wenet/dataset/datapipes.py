@@ -18,7 +18,8 @@ import copy
 import sys
 import tarfile
 import logging
-from typing import List
+from typing import List, Optional
+import numpy as np
 import torch
 from torch.utils.data import IterDataPipe, functional_datapipe
 from torch.utils.data import datapipes
@@ -302,6 +303,48 @@ class ShardDataPipe(ShardingFilterIterDataPipe):
                 self.instance_id = info.id
 
 
+@functional_datapipe("interleave")
+class InterlaveDataPipe(IterDataPipe):
+
+    def __init__(
+        self,
+        source_datapipes: List[IterDataPipe],
+        weights: Optional[List[float]] = None,
+        seed=2027,
+    ):
+        super().__init__()
+        self.rng = np.random.default_rng(seed)
+        self.source_datapipes = source_datapipes
+        self.weights = weights
+        if weights is None:
+            self.weights = [1 / len(self.source_datapipes)] * len(
+                self.source_datapipes)
+        else:
+            self.weights = [weight / sum(weights) for weight in weights]
+        self.iters = None
+
+    def __iter__(self):
+        weights = copy.deepcopy(self.weights)
+        exhausted = len(self.source_datapipes) * [False]
+        if self.iters is None:
+            self.iters = [(i, iter(d))
+                          for i, d in enumerate(self.source_datapipes)]
+        while True:
+            # TODO(Mddct): rng
+            index_iter = self.rng.choice(self.iters, p=weights)
+            i, ite = index_iter
+            try:
+                elem = next(ite)
+                yield elem
+            except StopIteration:
+                weights[i] = 0.
+                exhausted[i] = True
+                if all(exhausted):
+                    self.iters = None
+                    return
+                weights = [weight / sum(weights) for weight in weights]
+
+
 class TextLineDataPipe(IterDataPipe):
     """ Streamming Text line
     """
@@ -374,7 +417,11 @@ class TarsDataPipe(IterDataPipe):
                             prev_prefix = prefix
                     if prev_prefix is not None:
                         example['key'] = prev_prefix
-                        yield example
+                        # The last example of a shard has no following file to
+                        # trigger the check above, so apply it here as well:
+                        # never emit a half-parsed example.
+                        if valid:
+                            yield example
             except Exception as ex:
                 msg = 'In tar_file_and_group: {} when processing {}'.format(
                     ex, sample['line'])

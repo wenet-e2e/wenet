@@ -15,27 +15,44 @@
 
 import io
 import json
+import logging
+import random
 from subprocess import PIPE, Popen
 from urllib.parse import urlparse
-from langid.langid import LanguageIdentifier, model
-import logging
-import librosa
-import random
 
+import librosa
+import soxr
 import torch
-from torch.nn.utils.rnn import pad_sequence
+import torch.nn.functional as F
 import torchaudio
 import torchaudio.compliance.kaldi as kaldi
-import torch.nn.functional as F
-from wenet.text.base_tokenizer import BaseTokenizer
+from langid.langid import LanguageIdentifier, model
+from torch.nn.utils.rnn import pad_sequence
 
-torchaudio.utils.sox_utils.set_buffer_size(16500)
+from wenet.text.base_tokenizer import BaseTokenizer
+from wenet.utils.audio_utils import audio_sample_rate, load_audio
 
 AUDIO_FORMAT_SETS = set(['flac', 'mp3', 'm4a', 'ogg', 'opus', 'wav', 'wma'])
 
 lid = LanguageIdentifier.from_modelstring(model, norm_probs=True)
 
 logging.getLogger('langid').setLevel(logging.INFO)
+
+import os
+
+try:
+    cpu_info = os.popen("lscpu | grep 'Vendor ID'").read()
+    # 0x48 --> HiSilicon
+    if (cpu_info.rstrip().split(" ")[-1] == "0x48"):
+        # NOTE (MengqingCao): set number of threads in the subprocesses to 1
+        # Why? There may be some operators ultilizing multi-threads in processor,
+        # causing possibly deadlock in Kunpeng.
+        # Similar issue in PyTorch: https://github.com/pytorch/pytorch/issues/45198
+        torch.set_num_threads(1)
+except Exception as ex:
+    logging.warning('Failed to set number of thread in Kunpeng, \
+        this may cause segmentfault while dataloading, \
+        ignore this warning if you are not using Kunpeng')
 
 
 class UrlOpenError(Exception):
@@ -87,6 +104,8 @@ def parse_speaker(sample, speaker_dict):
 
 def detect_language(sample, limited_langs):
     assert 'txt' in sample
+    if 'lang' in sample:
+        return sample
     # NOTE(xcsong): Because language classification may not be very accurate
     #   (for example, Chinese being classified as Japanese), our workaround,
     #   given we know for certain that the training data only consists of
@@ -107,34 +126,36 @@ def detect_task(sample):
     return sample
 
 
+def detect_itn(sample):
+    if 'itn' not in sample:
+        sample['itn'] = "woitn"
+    return sample
+
+
 def decode_wav(sample):
     """ Parse key/wav/txt from json line
 
         Args:
-            sample: str, str is a json line has key/wav/txt
+            sample: str, str is a json line has key/wav
 
         Returns:
             {key, wav, sample_rate, ...}
     """
     assert 'key' in sample
     assert 'wav' in sample
-    assert 'txt' in sample
-    wav_file = sample['wav']
-    if isinstance(wav_file, str):
-        with open(wav_file, 'rb') as f:
-            wav_file = f.read()
+    wav_file = sample['wav']  # str/io.BytesIO, directly load in load_audio
+    if isinstance(wav_file, bytes):
+        wav_file = io.BytesIO(wav_file)
     if 'start' in sample:
         assert 'end' in sample
-        sample_rate = torchaudio.info(wav_file).sample_rate
+        sample_rate = audio_sample_rate(wav_file)
         start_frame = int(sample['start'] * sample_rate)
         end_frame = int(sample['end'] * sample_rate)
-        with io.BytesIO(wav_file) as file_obj:
-            waveform, _ = torchaudio.load(filepath=file_obj,
-                                          num_frames=end_frame - start_frame,
-                                          frame_offset=start_frame)
+        waveform, _ = load_audio(wav_file,
+                                 num_frames=end_frame - start_frame,
+                                 frame_offset=start_frame)
     else:
-        with io.BytesIO(wav_file) as file_obj:
-            waveform, sample_rate = torchaudio.load(file_obj)
+        waveform, sample_rate = load_audio(wav_file)
     # del wav_file
     del sample['wav']
     sample['wav'] = waveform  # overwrite wav
@@ -204,10 +225,14 @@ def speed_perturb(sample, speeds=None):
     waveform = sample['wav']
     speed = random.choice(speeds)
     if speed != 1.0:
-        wav, _ = torchaudio.sox_effects.apply_effects_tensor(
-            waveform, sample_rate,
-            [['speed', str(speed)], ['rate', str(sample_rate)]])
-        sample['wav'] = wav
+        # Same as sox "speed <speed> rate <sample_rate>": treat the audio
+        # as sampled at sample_rate * speed and resample it to sample_rate
+        # with soxr, the resampler of sox's rate effect.
+        wav = soxr.resample(waveform.numpy().T,
+                            sample_rate * speed,
+                            sample_rate,
+                            quality='HQ')
+        sample['wav'] = torch.from_numpy(wav.T.copy())
 
     return sample
 
@@ -216,7 +241,8 @@ def compute_fbank(sample,
                   num_mel_bins=23,
                   frame_length=25,
                   frame_shift=10,
-                  dither=0.0):
+                  dither=0.0,
+                  window_type="povey"):
     """ Extract fbank
 
         Args:
@@ -238,7 +264,8 @@ def compute_fbank(sample,
                       frame_shift=frame_shift,
                       dither=dither,
                       energy_floor=0.0,
-                      sample_frequency=sample_rate)
+                      sample_frequency=sample_rate,
+                      window_type=window_type)
     sample['feat'] = mat
     return sample
 
@@ -534,6 +561,7 @@ def padding(data):
     sorted_wavs = [sample[i]['wav'].squeeze(0) for i in order]
     langs = [sample[i]['lang'] for i in order]
     tasks = [sample[i]['task'] for i in order]
+    itns = [sample[i].get('itn', 'woitn') for i in order]
     label_lengths = torch.tensor([x.size(0) for x in sorted_labels],
                                  dtype=torch.int32)
     wav_lengths = torch.tensor([x.size(0) for x in sorted_wavs],
@@ -556,6 +584,7 @@ def padding(data):
         "pcm_length": wav_lengths,
         "langs": langs,
         "tasks": tasks,
+        "itns": itns,
     }
     if 'speaker' in sample[0]:
         speaker = torch.tensor([sample[i]['speaker'] for i in order],

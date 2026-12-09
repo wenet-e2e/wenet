@@ -2,6 +2,7 @@
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-brightgreen.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python-Version](https://img.shields.io/badge/Python-3.7%7C3.8-brightgreen)](https://github.com/wenet-e2e/wenet)
+[![WeChat](https://img.shields.io/badge/WeChat-07C160?style=flat&logo=wechat&logoColor=white)](#discussion--communication)
 
 [**Roadmap**](https://github.com/wenet-e2e/wenet/issues/1683)
 | [**Docs**](https://wenet-e2e.github.io/wenet)
@@ -9,6 +10,7 @@
 | [**Runtime**](https://github.com/wenet-e2e/wenet/tree/main/runtime)
 | [**Pretrained Models**](docs/pretrained_models.md)
 | [**HuggingFace**](https://huggingface.co/spaces/wenet/wenet_demo)
+| [**Ask WeNet Guru**](https://gurubase.io/g/wenet)
 
 **We** share **Net** together.
 
@@ -27,20 +29,46 @@
 pip install git+https://github.com/wenet-e2e/wenet.git
 ```
 
+This pulls in `torch>=1.13.0` with no upper bound, so pip may install a torch
+build newer than your installed GPU driver supports. If you plan to use a GPU,
+verify it after install:
+
+``` sh
+python -c "import torch; print(torch.cuda.is_available())"
+```
+
+If this prints `False` on a machine with a GPU, torch silently falls back to
+CPU with no error. Reinstall a torch build matching your driver's CUDA
+version, e.g.:
+
+``` sh
+pip install torch==2.4.0+cu121 torchaudio==2.4.0+cu121 --index-url https://download.pytorch.org/whl/cu121 --force-reinstall
+```
+
 **Command-line usage** (use `-h` for parameters):
 
 ``` sh
-wenet --language chinese audio.wav
+wenet -m paraformer audio.wav
 ```
+
+You can set `-m` with `paraformer` or `firered` or `wenetspeech` for chinese,
+and set it to `whisper-large-v3` or `whisper-large-v3-turbo` for english.
+
+Note: this runs on **CPU by default** (`--device` defaults to `cpu`), even if
+a GPU is available. Pass `--device cuda` explicitly to use the GPU (Python API:
+`wenet.load_model(model_name, device='cuda')`). See
+[python usage](docs/python_package.md#gpuhardware-notes) for GPU/Turing (e.g.
+Tesla T4) specific notes on dtype and attention-backend options.
+
 
 **Python programming usage**:
 
 ``` python
 import wenet
 
-model = wenet.load_model('chinese')
+model = wenet.load_model('paraformer')
 result = model.transcribe('audio.wav')
-print(result['text'])
+print(result.text)
 ```
 
 Please refer [python usage](docs/python_package.md) for more command line and python programming usage.
@@ -59,9 +87,47 @@ git clone https://github.com/wenet-e2e/wenet.git
 conda create -n wenet python=3.10
 conda activate wenet
 conda install conda-forge::sox
+```
+
+- Install CUDA: please follow this [link](https://icefall.readthedocs.io/en/latest/installation/index.html#id1), It's recommended to install CUDA 12.1
+- Install torch and torchaudio, It's recomended to use 2.2.2+cu121:
+
+``` sh
+pip install torch==2.2.2+cu121 torchaudio==2.2.2+cu121 -f https://download.pytorch.org/whl/torch_stable.html
+```
+
+<details><summary><b>For Huawei Ascend NPU users:</b></summary>
+
+- Install CANN: please follow this [link](https://ascend.github.io/docs/sources/ascend/quick_install.html) to install CANN toolkit and kernels.
+
+- Install WeNet with torch-npu dependencies:
+
+``` sh
+pip install -e .[torch-npu]
+```
+
+- Related version control table:
+
+| Requirement  |      Minimum     | Recommend   |
+| ------------ | ---------------- | ----------- |
+| CANN         | 8.0.RC2.alpha003 | latest      |
+| torch        | 2.1.0            | 2.2.0       |
+| torch-npu    | 2.1.0            | 2.2.0       |
+| torchaudio   | 2.1.0            | 2.2.0       |
+| deepspeed    | 0.13.2           | latest      |
+
+</details>
+
+- Install other python packages
+
+``` sh
 pip install -r requirements.txt
 pre-commit install  # for clean and tidy code
+```
 
+- Frequently Asked Questions (FAQs)
+
+``` sh
 # If you encounter sox compatibility issues
 RuntimeError: set_buffer_size requires sox extension which is not available.
 # ubuntu
@@ -91,12 +157,12 @@ runtime on more platforms and OS.
 
 You can directly discuss on [Github Issues](https://github.com/wenet-e2e/wenet/issues).
 
-For Chinese users, you can aslo scan the QR code on the left to follow our offical account of WeNet.
+For Chinese users, you can also scan the QR code on the left to follow our official account of WeNet.
 We created a WeChat group for better discussion and quicker response.
 Please scan the personal QR code on the right, and the guy is responsible for inviting you to the chat group.
 
-| <img src="https://github.com/robin1001/qr/blob/master/wenet.jpeg" width="250px"> | <img src="https://github.com/robin1001/qr/blob/master/binbin.jpeg" width="250px"> |
-| ---- | ---- |
+| <img src="https://github.com/robin1001/qr/blob/master/wenet.jpeg" width="250px"> |<img src="https://github.com/robin1001/qr/blob/master/chengdong.jpg" width="250px">| <img src="https://github.com/robin1001/qr/blob/master/binbin.jpeg" width="250px"> |
+| ---- | ---- | ---- |
 
 
 ## Acknowledge

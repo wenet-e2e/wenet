@@ -1,10 +1,14 @@
+import io
+import tarfile
+
 import pytest
 import torch
 from torch.utils.data import datapipes
 from torch.utils.data.datapipes.iter import IterableWrapper
 from functools import partial
 
-from wenet.dataset.datapipes import (RepeatDatapipe, SortDataPipe,
+from wenet.dataset.datapipes import (InterlaveDataPipe, RepeatDatapipe,
+                                     SortDataPipe, TarsDataPipe,
                                      WenetRawDatasetSource,
                                      WenetTarShardDatasetSource)
 from wenet.dataset.processor import (DynamicBatchWindow, decode_wav, padding,
@@ -224,3 +228,60 @@ def test_repeat():
 
     assert len(result) == len(expected)
     all(h == r for h, r in zip(result, expected))
+
+
+def test_interleave():
+    dataset_1 = IterableWrapper(range(10))
+    dataset_2 = IterableWrapper(range(20, 30, 2))
+
+    dataset = InterlaveDataPipe([dataset_1, dataset_2])
+    dataset = dataset.batch(4)
+    generator = torch.Generator()
+    generator.manual_seed(100)
+    dataloader = torch.utils.data.DataLoader(dataset,
+                                             batch_size=None,
+                                             num_workers=0,
+                                             generator=generator,
+                                             persistent_workers=False)
+    expected = [[0, 1, 2, 3], [4, 20, 5, 22], [24, 6, 7, 8], [26, 9, 28]]
+
+    result = []
+    for batch in dataloader:
+        result.append(batch)
+
+    assert expected == result
+
+
+def _tar_stream(entries):
+    """A one-shard in-memory tar with the given (name, payload) entries."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode='w') as tar:
+        for name, payload in entries:
+            info = tarfile.TarInfo(name)
+            info.size = len(payload)
+            tar.addfile(info, io.BytesIO(payload))
+    buffer.seek(0)
+    return buffer
+
+
+@pytest.mark.parametrize("bad_first", [True, False])
+def test_tar_file_and_group_drops_an_unparsable_example(bad_first):
+    """An example whose txt is not utf8 is dropped wherever it sits in the tar.
+
+    The error is only detected while reading the file, so the last example of a
+    shard used to be emitted without its ``txt`` field, which later stages
+    (``tokenize`` asserts ``'txt' in sample``) cannot handle.
+    """
+    good = [('utt_good.txt', b'hello'), ('utt_good.wav', b'RIFF')]
+    bad = [('utt_bad.txt', b'\xff\xfe'), ('utt_bad.wav', b'RIFF')]
+    entries = bad + good if bad_first else good + bad
+    source = [{
+        'file_name': 'data.list',
+        'line': 'shard.tar',
+        'stream': _tar_stream(entries)
+    }]
+
+    result = list(TarsDataPipe(source))
+
+    assert [example['key'] for example in result] == ['utt_good']
+    assert result[0]['txt'] == 'hello'

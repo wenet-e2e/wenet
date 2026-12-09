@@ -12,33 +12,42 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+
 import torch
 
-from wenet.finetune.lora.utils import mark_only_lora_as_trainable
-from wenet.k2.model import K2Model
-from wenet.paraformer.cif import Cif
-from wenet.paraformer.layers import SanmDecoder, SanmEncoder
-from wenet.paraformer.paraformer import Paraformer, Predictor
-from wenet.transducer.joint import TransducerJoint
-from wenet.transducer.predictor import (ConvPredictor, EmbeddingPredictor,
-                                        RNNPredictor)
-from wenet.transducer.transducer import Transducer
-from wenet.transformer.asr_model import ASRModel
-from wenet.transformer.cmvn import GlobalCMVN
-from wenet.transformer.ctc import CTC
-from wenet.transformer.encoder import TransformerEncoder, ConformerEncoder
-from wenet.transformer.decoder import BiTransformerDecoder, TransformerDecoder
-from wenet.branchformer.encoder import BranchformerEncoder
-from wenet.e_branchformer.encoder import EBranchformerEncoder
-from wenet.squeezeformer.encoder import SqueezeformerEncoder
-from wenet.efficient_conformer.encoder import EfficientConformerEncoder
-from wenet.ctl_model.encoder import DualTransformerEncoder, DualConformerEncoder
-from wenet.ctl_model.asr_model_ctl import CTLModel
-from wenet.whisper.whisper import Whisper
-from wenet.utils.cmvn import load_cmvn
+from wenet.models.branchformer.encoder import BranchformerEncoder
+from wenet.models.ctl_model.asr_model_ctl import CTLModel
+from wenet.models.ctl_model.encoder import (DualConformerEncoder,
+                                            DualTransformerEncoder)
+from wenet.models.e_branchformer.encoder import EBranchformerEncoder
+from wenet.models.efficient_conformer.encoder import EfficientConformerEncoder
+from wenet.models.finetune.lora.utils import (inject_lora_to_model,
+                                              mark_only_lora_as_trainable)
+from wenet.models.firered.encoder import FireRedConformerEncoder
+from wenet.models.firered.model import FireRedModel
+from wenet.models.k2.model import K2Model
+from wenet.models.paraformer.cif import Cif
+from wenet.models.paraformer.layers import SanmDecoder, SanmEncoder
+from wenet.models.paraformer.paraformer import Paraformer, Predictor
+from wenet.models.sensevoice.sensevoice_small_model import (SanmEncoderWithTp,
+                                                            SenseVoiceSmall)
+from wenet.models.squeezeformer.encoder import SqueezeformerEncoder
+from wenet.models.ssl.init_model import WENET_SSL_MODEL_CLASS
+from wenet.models.transducer.joint import TransducerJoint
+from wenet.models.transducer.predictor import (ConvPredictor,
+                                               EmbeddingPredictor,
+                                               RNNPredictor)
+from wenet.models.transducer.transducer import Transducer
+from wenet.models.transformer.asr_model import ASRModel
+from wenet.models.transformer.cmvn import GlobalCMVN
+from wenet.models.transformer.ctc import CTC
+from wenet.models.transformer.decoder import (BiTransformerDecoder,
+                                              TransformerDecoder)
+from wenet.models.transformer.encoder import (ConformerEncoder,
+                                              TransformerEncoder)
+from wenet.models.whisper.whisper import Whisper
 from wenet.utils.checkpoint import load_checkpoint, load_trained_modules
-from wenet.finetune.lora.encoder import (LoRATransformerEncoder,
-                                         LoRAConformerEncoder)
+from wenet.utils.cmvn import load_cmvn
 
 WENET_ENCODER_CLASSES = {
     "transformer": TransformerEncoder,
@@ -50,8 +59,8 @@ WENET_ENCODER_CLASSES = {
     "dual_transformer": DualTransformerEncoder,
     "dual_conformer": DualConformerEncoder,
     'sanm_encoder': SanmEncoder,
-    "lora_transformer": LoRATransformerEncoder,
-    "lora_conformer": LoRAConformerEncoder,
+    'sanm_encoder_with_tp': SanmEncoderWithTp,
+    "firered_conformer": FireRedConformerEncoder,
 }
 
 WENET_DECODER_CLASSES = {
@@ -80,14 +89,15 @@ WENET_MODEL_CLASSES = {
     "asr_model": ASRModel,
     "ctl_model": CTLModel,
     "whisper": Whisper,
+    "firered": FireRedModel,
     "k2_model": K2Model,
     "transducer": Transducer,
     'paraformer': Paraformer,
+    "sensevoice_small": SenseVoiceSmall,
 }
 
 
-def init_model(args, configs):
-
+def init_speech_model(args, configs):
     # TODO(xcsong): Forcefully read the 'cmvn' attribute.
     if configs.get('cmvn', None) == 'global_cmvn':
         mean, istd = load_cmvn(configs['cmvn_conf']['cmvn_file'],
@@ -105,9 +115,6 @@ def init_model(args, configs):
     decoder_type = configs.get('decoder', 'bitransformer')
     ctc_type = configs.get('ctc', 'ctc')
 
-    if hasattr(args, 'use_lora') and args.use_lora:
-        encoder_type = "lora_" + encoder_type
-
     encoder = WENET_ENCODER_CLASSES[encoder_type](
         input_dim,
         global_cmvn=global_cmvn,
@@ -115,9 +122,10 @@ def init_model(args, configs):
         **configs['encoder_conf']['efficient_conf']
         if 'efficient_conf' in configs['encoder_conf'] else {})
 
-    decoder = WENET_DECODER_CLASSES[decoder_type](vocab_size,
-                                                  encoder.output_size(),
-                                                  **configs['decoder_conf'])
+    decoder = None
+    if decoder_type is not None:
+        decoder = WENET_DECODER_CLASSES[decoder_type](
+            vocab_size, encoder.output_size(), **configs['decoder_conf'])
 
     ctc = WENET_CTC_CLASSES[ctc_type](
         vocab_size,
@@ -158,6 +166,9 @@ def init_model(args, configs):
             special_tokens=configs.get('tokenizer_conf',
                                        {}).get('special_tokens', None),
         )
+    elif model_type in WENET_SSL_MODEL_CLASS.keys():
+        from wenet.models.ssl.init_model import init_model as init_ssl_model
+        model = init_ssl_model(configs, encoder)
     else:
         model = WENET_MODEL_CLASSES[model_type](
             vocab_size=vocab_size,
@@ -167,6 +178,17 @@ def init_model(args, configs):
             special_tokens=configs.get('tokenizer_conf',
                                        {}).get('special_tokens', None),
             **configs['model_conf'])
+    return model, configs
+
+
+def init_model(args, configs):
+
+    model_type = configs.get('model', 'asr_model')
+    configs['model'] = model_type
+    model, configs = init_speech_model(args, configs)
+
+    if hasattr(args, 'use_lora') and args.use_lora:
+        inject_lora_to_model(model, configs['lora_conf'])
 
     # If specify checkpoint, load some info from checkpoint
     if hasattr(args, 'checkpoint') and args.checkpoint is not None:
@@ -177,13 +199,19 @@ def init_model(args, configs):
         infos = {}
     configs["init_infos"] = infos
 
+    if hasattr(args, 'use_lora') and args.use_lora:
+        if hasattr(args, 'lora_ckpt_path') and args.lora_ckpt_path:
+            load_checkpoint(model, args.lora_ckpt_path)
+
+    # Trye to tie some weights
+    if hasattr(model, 'tie_or_clone_weights'):
+        if not hasattr(args, 'jit'):
+            jit = True  # i.e. export onnx/jit/ipex
+        else:
+            jit = False
+        model.tie_or_clone_weights(jit)
+
     if hasattr(args, 'only_optimize_lora') and args.only_optimize_lora:
         mark_only_lora_as_trainable(model, bias='lora_only')
-
-    print(configs)
-
-    # Tie emb.weight to decoder.output_layer.weight
-    if model.decoder.tie_word_embedding:
-        model.decoder.tie_or_clone_weights(jit_mode=args.jit)
 
     return model, configs
