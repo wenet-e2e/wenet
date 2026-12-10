@@ -83,6 +83,12 @@ if(TORCH)
           "messages above). Set it to a LibTorch directory, or unset it to "
           "download LibTorch.")
       endif()
+      # LibTorch 2.14 and newer require C++20. 2.15 adds cxx_std_20 to the
+      # torch target's interface itself; 2.14 sets only CXX_STANDARD, which
+      # does not reach the targets that link it.
+      if(Torch_VERSION VERSION_GREATER_EQUAL 2.14)
+        target_compile_features(torch INTERFACE cxx_std_20)
+      endif()
       set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${TORCH_CXX_FLAGS} -DC10_USE_GLOG")
     elseif(NOT IOS)
       FetchContent_Declare(libtorch
