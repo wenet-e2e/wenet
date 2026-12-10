@@ -74,6 +74,16 @@ For building with GPU, you should turn on `GPU`:
 mkdir build && cd build && cmake -DGPU=ON .. && cmake --build .
 ```
 
+To use a LibTorch you already have instead of downloading one, set
+`LIBTORCH_PATH` to its directory (the one that holds `share/cmake/Torch`).
+Configuring stops with an error if that directory has no usable LibTorch; set
+`-DLIBTORCH_PATH=` to go back to the download. The `torch` directory of an
+installed PyTorch wheel is such a directory, e.g. for a GPU build:
+
+``` sh
+mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
+```
+
 * Step 3. Testing, the RTF(real time factor) is shown in the console.
 
 ``` sh

@@ -43,6 +43,12 @@ mkdir build && cd build && cmake -DGRPC=ON .. && cmake --build .
 mkdir build && cd build && cmake -DGPU=ON .. && cmake --build .
 ```
 
+如需使用本地已有的 LibTorch 代替自动下载的版本，可以将 `LIBTORCH_PATH` 设为该 LibTorch 的目录（即包含 `share/cmake/Torch` 的目录）。若该目录中没有可用的 LibTorch，配置会报错停止；传入 `-DLIBTORCH_PATH=` 即可恢复自动下载。已安装的 PyTorch wheel 的 `torch` 目录即可作为该目录，例如编译 GPU 版本：
+
+``` sh
+mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
+```
+
 编译好的可执行程序在 `wenet/runtime/libtorch/build` 下：
 
 * decoder_main 本地文件识别工具
