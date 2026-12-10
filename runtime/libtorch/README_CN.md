@@ -58,6 +58,8 @@ export LD_LIBRARY_PATH=$ROCM_ROOT/lib:$ROCM_ROOT/lib/host-math/lib:$ROCM_ROOT/li
 mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
 ```
 
+设置 `LD_LIBRARY_PATH` 是为了绕过 https://github.com/ROCm/TheRock/issues/10078（wheel 中的库的 RUNPATH 指向构建 wheel 的机器上的目录），修复后的 wheel 发布后即可去掉。
+
 编译好的可执行程序在 `wenet/runtime/libtorch/build` 下：
 
 * decoder_main 本地文件识别工具

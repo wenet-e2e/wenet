@@ -97,6 +97,10 @@ export LD_LIBRARY_PATH=$ROCM_ROOT/lib:$ROCM_ROOT/lib/host-math/lib:$ROCM_ROOT/li
 mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
 ```
 
+The `LD_LIBRARY_PATH` export works around
+https://github.com/ROCm/TheRock/issues/10078 (the wheels' libraries carry a
+RUNPATH into the wheel builder's tree) and can go once fixed wheels ship.
+
 * Step 3. Testing, the RTF(real time factor) is shown in the console.
 
 ``` sh
