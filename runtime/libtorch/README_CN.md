@@ -49,6 +49,15 @@ mkdir build && cd build && cmake -DGPU=ON .. && cmake --build .
 mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
 ```
 
+在 AMD GPU（ROCm，仅支持 Linux）上编译即采用这种方式，使用顶层 README 中 AMD GPU 部分的 ROCm torch wheel。请先安装与这些 wheel 匹配的 ROCm 开发文件。这些 wheel 中的库只有在由 Python 加载时才能找到 ROCm 库，因此编译和运行 `decoder_main` 时需将其加入 `LD_LIBRARY_PATH`：
+
+``` sh
+pip install "rocm[devel]==10.2.0" --index-url https://stable.repo.amd.com/rocm/whl-next/
+ROCM_ROOT=$(rocm-sdk path --root)
+export LD_LIBRARY_PATH=$ROCM_ROOT/lib:$ROCM_ROOT/lib/host-math/lib:$ROCM_ROOT/lib/rocm_sysdeps/lib:$LD_LIBRARY_PATH
+mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
+```
+
 编译好的可执行程序在 `wenet/runtime/libtorch/build` 下：
 
 * decoder_main 本地文件识别工具

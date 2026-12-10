@@ -84,6 +84,19 @@ installed PyTorch wheel is such a directory, e.g. for a GPU build:
 mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
 ```
 
+This is how to build for an AMD GPU (ROCm, Linux only), with the ROCm torch
+wheels from the AMD GPU section of the top-level README. Install the ROCm
+development files that match those wheels. Their libraries find the ROCm
+libraries only when loaded from Python, so put those on `LD_LIBRARY_PATH`
+for building and for running `decoder_main`:
+
+``` sh
+pip install "rocm[devel]==10.2.0" --index-url https://stable.repo.amd.com/rocm/whl-next/
+ROCM_ROOT=$(rocm-sdk path --root)
+export LD_LIBRARY_PATH=$ROCM_ROOT/lib:$ROCM_ROOT/lib/host-math/lib:$ROCM_ROOT/lib/rocm_sysdeps/lib:$LD_LIBRARY_PATH
+mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
+```
+
 * Step 3. Testing, the RTF(real time factor) is shown in the console.
 
 ``` sh

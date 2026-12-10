@@ -118,6 +118,36 @@ pip install -e .[torch-npu]
 
 </details>
 
+<details><summary><b>For AMD GPU (ROCm) users:</b></summary>
+
+- Install the ROCm 10.2 builds of torch and torchaudio (Linux). The wheels
+  bring the ROCm runtime with them, so only the AMD GPU driver is needed.
+  They are built for Python 3.11 to 3.14, so create the conda env above with
+  `python=3.11`. `device-gfx942` installs the GPU kernels for AMD Instinct
+  MI300; replace `gfx942` with your GPU's LLVM target, e.g. `gfx1100` for
+  Radeon RX 7900 XTX (see the
+  [GPU specifications](https://rocm.docs.amd.com/en/latest/reference/gpu-specs.html)):
+
+``` sh
+pip install "torch[device-gfx942]==2.15.0+rocm10.2.0" torchaudio==2.11.1+rocm10.2.0 --index-url https://stable.repo.amd.com/rocm/whl-next/ --extra-index-url https://pypi.org/simple
+```
+
+- Then install the other python packages with `pip install -r requirements.txt`
+  below. pip keeps the ROCm builds of torch, torchaudio and Triton installed
+  here, since they satisfy its requirements.
+- ROCm builds of PyTorch keep the `cuda` device name, so `--device cuda`,
+  `--gpu` and the `nccl` backend (RCCL on ROCm) work unchanged. Transducer
+  models train on the GPU with the default loss (`enable_k2: false`,
+  torchaudio's `rnnt_loss`).
+- To build the C++ runtime for an AMD GPU, see
+  [runtime/libtorch](runtime/libtorch/README.md).
+- `wenet/bin/export_onnx_gpu.py`, `wenet/bin/recognize_onnx_gpu.py`
+  (onnxruntime's CUDA execution provider) and the Triton Inference Server
+  deployment in `runtime/gpu` (TensorRT, FasterTransformer, CUDA decoders)
+  are not yet supported on AMD GPUs.
+
+</details>
+
 - Install other python packages
 
 ``` sh
