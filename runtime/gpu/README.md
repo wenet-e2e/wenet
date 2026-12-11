@@ -1,6 +1,8 @@
 ## Introduction
 The below example shows how to deploy WeNet offline and online ASR models on GPUs.
 
+This deployment (Triton Inference Server with TensorRT, FasterTransformer and CUDA decoders) runs on NVIDIA GPUs only; it is not yet supported on AMD GPUs.
+
 ## Instructions
 * Step 1. Convert your model/pretrained model to onnx models. For example:
 

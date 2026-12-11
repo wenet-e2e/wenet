@@ -43,6 +43,23 @@ mkdir build && cd build && cmake -DGRPC=ON .. && cmake --build .
 mkdir build && cd build && cmake -DGPU=ON .. && cmake --build .
 ```
 
+如需使用本地已有的 LibTorch 代替自动下载的版本，可以将 `LIBTORCH_PATH` 设为该 LibTorch 的目录（即包含 `share/cmake/Torch` 的目录）。若该目录中没有可用的 LibTorch，配置会报错停止；传入 `-DLIBTORCH_PATH=` 即可恢复自动下载。已安装的 PyTorch wheel 的 `torch` 目录即可作为该目录，例如编译 GPU 版本：
+
+``` sh
+mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
+```
+
+在 AMD GPU（ROCm，仅支持 Linux）上编译即采用这种方式，使用顶层 README 中 AMD GPU 部分的 ROCm torch wheel。请先安装与这些 wheel 匹配的 ROCm 开发文件。这些 wheel 中的库只有在由 Python 加载时才能找到 ROCm 库，因此编译和运行 `decoder_main` 时需将其加入 `LD_LIBRARY_PATH`：
+
+``` sh
+pip install "rocm[devel]==10.2.0" --index-url https://stable.repo.amd.com/rocm/whl-next/
+ROCM_ROOT=$(rocm-sdk path --root)
+export LD_LIBRARY_PATH=$ROCM_ROOT/lib:$ROCM_ROOT/lib/host-math/lib:$ROCM_ROOT/lib/rocm_sysdeps/lib:$LD_LIBRARY_PATH
+mkdir build && cd build && cmake -DGPU=ON -DLIBTORCH_PATH=$(python -c 'import os, torch; print(os.path.dirname(torch.__file__))') .. && cmake --build .
+```
+
+设置 `LD_LIBRARY_PATH` 是为了绕过 https://github.com/ROCm/TheRock/issues/10078（wheel 中的库的 RUNPATH 指向构建 wheel 的机器上的目录），修复后的 wheel 发布后即可去掉。
+
 编译好的可执行程序在 `wenet/runtime/libtorch/build` 下：
 
 * decoder_main 本地文件识别工具
