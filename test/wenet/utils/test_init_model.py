@@ -51,6 +51,10 @@ def test_init_model():
                     'symbol_table_path'] = "test/resources/paraformer.words.txt"
                 config['tokenizer_conf'][
                     'seg_dict_path'] = "test/resources/paraformer.seg_dict.txt"
+            elif config['tokenizer'] == 'sentencepiece':
+                config['tokenizer_conf'][
+                    'model_path'] = \
+                    "test/resources/librispeech.train_960_unigram5000.bpemodel"
             else:
                 raise NotImplementedError
         else:
