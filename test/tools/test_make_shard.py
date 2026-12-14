@@ -1,5 +1,8 @@
 import glob
 import io
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 import torch
@@ -32,6 +35,21 @@ def test_sox_set_buffer():
     torchaudio.utils.sox_utils.set_buffer_size(16500)
 
 
-def test_make_shards():
-    # TODO(MDdct): add make shards
-    pass
+def test_make_shards_propagates_worker_error(tmp_path):
+    script = Path(__file__).resolve().parents[2] / "tools/make_shard_list.py"
+    wav_scp = tmp_path / "wav.scp"
+    text = tmp_path / "text"
+    shard_list = tmp_path / "shards.list"
+    wav_scp.write_text(f"utt {tmp_path / 'missing.wav'}\n")
+    text.write_text("utt hello\n")
+
+    result = subprocess.run(
+        [sys.executable, str(script), str(wav_scp), str(text),
+         str(tmp_path / "shards"), str(shard_list)],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "missing.wav" in result.stderr
+    assert not shard_list.exists()

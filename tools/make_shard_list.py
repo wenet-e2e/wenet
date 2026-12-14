@@ -170,12 +170,15 @@ if __name__ == '__main__':
         tar_file = os.path.join(args.shards_dir,
                                 '{}_{:09d}.tar'.format(args.prefix, i))
         shards_list.append(tar_file)
-        pool.apply_async(
+        task = pool.apply_async(
             write_tar_file,
             (chunk, no_segments, tar_file, args.resample, i, num_chunks))
+        tasks_list.append(task)
 
     pool.close()
     pool.join()
+    for task in tasks_list:
+        task.get()
 
     with open(args.shards_list, 'w', encoding='utf8') as fout:
         for name in shards_list:
