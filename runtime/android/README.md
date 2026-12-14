@@ -24,7 +24,7 @@ When your model is ready, put `final.zip` and `units.txt` into Android assets (`
 then just build and run the APK. Here is a gif demo, which shows how our on-device streaming e2e ASR runs with low latency.
 Please note the wifi and data has been disabled in the demo so there is no network connection ^\_^.
 
-![Runtime android demo](../../../../docs/images/runtime_android.gif)
+![Runtime android demo](../../docs/images/runtime_android.gif)
 
 ## Compute the RTF
 
@@ -52,4 +52,4 @@ cd /data/local/tmp
 export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:.
 ```
 
-Step 5, execute the same command as the [x86 demo](../../../libtorch) to run the binary to decode and compute the RTF.
+Step 5, execute the same command as the [x86 demo](../libtorch) to run the binary to decode and compute the RTF.

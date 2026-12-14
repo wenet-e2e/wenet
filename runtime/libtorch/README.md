@@ -4,7 +4,7 @@
 
 ## Run with Prebuilt Docker
 
-* Step 1. Download the [pretrained models](../../docs/pretrained_models.en.md) or prepare your trained model.
+* Step 1. Download the [pretrained models](../../docs/pretrained_models.md) or prepare your trained model.
 
 * Step 2. Start docker websocket server. Here is a demo.
 
