@@ -135,6 +135,9 @@ both default to <code class="docutils literal notranslate"><span class="pre">'cp
 runs on CPU unless you pass <code class="docutils literal notranslate"><span class="pre">--device</span> <span class="pre">cuda</span></code>. There is no warning when this
 happens. Measured on paraformer: CUDA is <strong>2.84x</strong> faster than CPU
 (0.205s vs 0.581s per utterance, cached model, T4).</p></li>
+<li><p><strong>AMD GPUs use the same <code class="docutils literal notranslate"><span class="pre">cuda</span></code> device.</strong> ROCm builds of PyTorch keep the
+<code class="docutils literal notranslate"><span class="pre">cuda</span></code> device name, so <code class="docutils literal notranslate"><span class="pre">--device</span> <span class="pre">cuda</span></code> (CLI) and <code class="docutils literal notranslate"><span class="pre">device='cuda'</span></code>
+(<code class="docutils literal notranslate"><span class="pre">wenet.load_model</span></code>) run on an AMD GPU unchanged.</p></li>
 <li><p><strong>No dtype flag on the pip-installed CLI.</strong> The <code class="docutils literal notranslate"><span class="pre">wenet</span></code> console command
 (<code class="docutils literal notranslate"><span class="pre">wenet/cli/transcribe.py</span></code>) always runs fp32 and has no <code class="docutils literal notranslate"><span class="pre">--dtype</span></code>/<code class="docutils literal notranslate"><span class="pre">--fp16</span></code>
 flag. The training-recipe script <code class="docutils literal notranslate"><span class="pre">wenet/bin/recognize.py</span></code> does expose
