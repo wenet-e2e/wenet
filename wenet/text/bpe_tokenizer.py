@@ -1,5 +1,6 @@
-from os import PathLike
+from os import PathLike, fsdecode
 from typing import Dict, List, Optional, Union
+
 from wenet.text.char_tokenizer import CharTokenizer
 from wenet.text.tokenize_utils import tokenize_by_bpe_model
 
@@ -26,7 +27,7 @@ class BpeTokenizer(CharTokenizer):
         if self.bpe_model is None:
             import sentencepiece as spm
             self.bpe_model = spm.SentencePieceProcessor()
-            self.bpe_model.load(self._model)
+            self.bpe_model.load(fsdecode(self._model))
 
     def text2tokens(self, line: str) -> List[str]:
         self._build_sp()
