@@ -13,7 +13,9 @@
 # limitations under the License.
 
 import json
+import logging
 import math
+import sys
 
 import numpy as np
 
@@ -56,14 +58,16 @@ def _load_kaldi_cmvn(kaldi_cmvn_file):
     """
     means = []
     variance = []
+    # kaldi binary file start with '\0B'; sniff the raw bytes because
+    # decoding the binary payload as text can fail before the check
+    with open(kaldi_cmvn_file, 'rb') as fid:
+        is_binary = fid.read(2) == b'\0B'
+    if is_binary:
+        logging.error('kaldi cmvn binary file is not supported, please '
+                      'recompute it by: compute-cmvn-stats --binary=false '
+                      ' scp:feats.scp global_cmvn')
+        sys.exit(1)
     with open(kaldi_cmvn_file, 'r') as fid:
-        # kaldi binary file start with '\0B'
-        if fid.read(2) == '\0B':
-            logging.error('kaldi cmvn binary file is not supported, please '
-                          'recompute it by: compute-cmvn-stats --binary=false '
-                          ' scp:feats.scp global_cmvn')
-            sys.exit(1)
-        fid.seek(0)
         arr = fid.read().split()
         assert (arr[0] == '[')
         assert (arr[-2] == '0')
