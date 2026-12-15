@@ -1,3 +1,4 @@
+import io
 from functools import partial
 
 import pytest
@@ -271,3 +272,26 @@ def test_sort_by_feats():
     assert all(
         torch.allclose(r['feat'], h['feat'])
         for (r, h) in zip(expected, results))
+
+
+@pytest.mark.parametrize("url", [
+    "https://bucket.example/shard-0.tar?X-Amz-Date=20261215&X-Amz-Signature=ab",
+    "http://host.example/data/shard 0.tar",
+])
+def test_parse_url_remote_is_one_argv_item(url, monkeypatch):
+    # A presigned object-store url carries '&' (and may carry spaces); built
+    # into a shell string, the shell cuts it at the first '&'
+    calls = []
+
+    class FakePopen:
+
+        def __init__(self, cmd, **kwargs):
+            calls.append((cmd, kwargs))
+            self.stdout = io.BytesIO()
+
+    monkeypatch.setattr(processor, "Popen", FakePopen)
+    elem = processor.parse_url({"file_name": "data.list", "line": url})
+    cmd, kwargs = calls[0]
+    assert cmd == ["wget", "-q", "-O", "-", url]
+    assert not kwargs.get("shell", False)
+    assert elem["stream"] is elem["process"].stdout

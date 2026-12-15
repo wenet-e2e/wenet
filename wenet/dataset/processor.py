@@ -84,8 +84,10 @@ def parse_url(elem):
             stream = open(url, 'rb')
             # network file, such as HTTP(HDFS/OSS/S3)/HTTPS/SCP
         else:
-            cmd = f'wget -q -O - {url}'
-            process = Popen(cmd, shell=True, stdout=PIPE)
+            # Pass the url as one argv item: through a shell, the '&' of a
+            # presigned url starts a background job and truncates the url
+            cmd = ['wget', '-q', '-O', '-', url]
+            process = Popen(cmd, stdout=PIPE)
             elem.update(process=process)
             stream = process.stdout
         elem.update(stream=stream)
