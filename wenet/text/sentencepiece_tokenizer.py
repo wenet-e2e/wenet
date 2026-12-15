@@ -29,7 +29,7 @@ class SentencepieceTokenizer(BaseTokenizer):
                 self.model.id_to_piece(_id): _id
                 for _id in range(self.model.get_piece_size())
             }
-            self.vocab_size = len(self._symbol_table)
+            self._vocab_size = len(self._symbol_table)
 
     def text2tokens(self, line: str) -> List[T]:
         self._build_sp()
@@ -54,4 +54,4 @@ class SentencepieceTokenizer(BaseTokenizer):
 
     def vocab_size(self) -> int:
         self._build_sp()
-        return self.vocab_size
+        return self._vocab_size
