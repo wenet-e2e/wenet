@@ -1,4 +1,4 @@
-from os import PathLike
+from os import PathLike, fsdecode
 from typing import Dict, List, Union
 
 from wenet.text.base_tokenizer import BaseTokenizer, T
@@ -24,7 +24,7 @@ class SentencepieceTokenizer(BaseTokenizer):
         if self.model is None:
             import sentencepiece as spm
             self.model = spm.SentencePieceProcessor()
-            self.model.load(self.model_path)
+            self.model.load(fsdecode(self.model_path))
             self._symbol_table = {
                 self.model.id_to_piece(_id): _id
                 for _id in range(self.model.get_piece_size())
