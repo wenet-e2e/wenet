@@ -124,6 +124,23 @@ def ctc_greedy_search(ctc_probs: torch.Tensor,
     return results
 
 
+def _ctc_frame_candidates(ctc_prob: torch.Tensor, num_frames: int,
+                          beam_size: int):
+    # Keep only the candidates Python will consume. Batching the CPU top-k
+    # avoids one operator dispatch per frame. Keep per-frame top-k on other
+    # devices, where changing the input rank may change tie behavior.
+    block_size = 64 if ctc_prob.device.type == 'cpu' else 1
+    for start in range(0, num_frames, block_size):
+        chunk = ctc_prob[start:start + min(block_size, num_frames - start)]
+        if block_size == 1:
+            scores, ids = chunk[0].topk(beam_size)
+            yield zip(ids.tolist(), scores.tolist())
+        else:
+            scores, ids = chunk.topk(beam_size)
+            for frame_ids, frame_scores in zip(ids.tolist(), scores.tolist()):
+                yield zip(frame_ids, frame_scores)
+
+
 def ctc_prefix_beam_search(
     ctc_probs: torch.Tensor,
     ctc_lens: torch.Tensor,
@@ -150,15 +167,13 @@ def ctc_prefix_beam_search(
                                  else context_graph.root,
                                  context_score=0.0))]
         # 2. CTC beam search step by step
-        for t in range(0, num_t):
-            logp = ctc_prob[t]  # (vocab_size,)
+        frame_candidates = _ctc_frame_candidates(ctc_prob, int(num_t),
+                                                 beam_size)
+        for t, candidates in enumerate(frame_candidates):
             # key: prefix, value: PrefixScore
             next_hyps = defaultdict(lambda: PrefixScore())
             # 2.1 First beam prune: select topk best
-            top_k_logp, top_k_index = logp.topk(beam_size)  # (beam_size,)
-            for u in top_k_index:
-                u = u.item()
-                prob = logp[u].item()
+            for u, prob in candidates:
                 for prefix, prefix_score in cur_hyps:
                     last = prefix[-1] if len(prefix) > 0 else None
                     if u == blank_id:  # blank

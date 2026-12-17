@@ -97,3 +97,21 @@ def test_attention_rescoring_sees_the_bonus(tmp_path):
                                ctc_weight=0.5)[0]
 
     assert list(best.tokens) == tokens('北京')
+
+
+@pytest.mark.parametrize("num_frames", [0, 1, 63, 64, 65, 129])
+def test_ctc_prefix_search_respects_frame_count(num_frames):
+    # The first item has a repeated token separated by blank at a block
+    # boundary. The second item has that same padding but decodes one frame.
+    probs = torch.full((2, 130, 4), -20.0)
+    probs[:, :, 0] = 0.0
+    probs[:, 0, 0] = probs[:, 64, 0] = -20.0
+    probs[:, 0, 2] = probs[:, 64, 2] = 0.0
+
+    first, second = ctc_prefix_beam_search(
+        probs, torch.tensor([num_frames, 1]), beam_size=3)
+    expected = [2] * (int(num_frames > 0) + int(num_frames > 64))
+    assert list(first.tokens) == expected
+    assert first.times == [0, 64][:len(expected)]
+    assert list(second.tokens) == [2]
+    assert second.times == [0]
