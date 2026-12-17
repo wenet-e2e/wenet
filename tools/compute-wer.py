@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import re, sys, unicodedata
 import codecs
+import re
+import sys
+import unicodedata
 
 remove_tag = True
 spacelist = [' ', '\t', '\r', '\n']
@@ -99,15 +101,14 @@ class Calculator:
         rec.insert(0, '')
         while len(self.space) < len(lab):
             self.space.append([])
-        for row in self.space:
-            for element in row:
-                element['dist'] = 0
-                element['error'] = 'non'
+        # Grow only the rows needed for this utterance. The boundaries
+        # and edit-distance loop overwrite every active cell before use.
+        for i in range(len(lab)):
+            row = self.space[i]
             while len(row) < len(rec):
                 row.append({'dist': 0, 'error': 'non'})
-        for i in range(len(lab)):
-            self.space[i][0]['dist'] = i
-            self.space[i][0]['error'] = 'del'
+            row[0]['dist'] = i
+            row[0]['error'] = 'del'
         for j in range(len(rec)):
             self.space[0][j]['dist'] = j
             self.space[0][j]['error'] = 'ins'
