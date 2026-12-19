@@ -99,6 +99,29 @@ def test_attention_rescoring_sees_the_bonus(tmp_path):
     assert list(best.tokens) == tokens('北京')
 
 
+@pytest.mark.parametrize('infos, expected', [
+    (None, [[1, 2, 5, 7], [1, 2, 5, 7]]),
+    ({'tasks': ['transcribe', 'translate'], 'langs': ['en', 'zh']},
+     [[1, 2, 5, 7], [1, 3, 6, 7]]),
+])
+def test_whisper_rescoring_prefixes(infos, expected):
+    prefixes = []
+
+    class WhisperDecoder(UniformDecoderModel):
+        special_tokens = dict(sot=1, transcribe=5, translate=6,
+                              no_timestamps=7, eot=9)
+
+        def forward_attention_decoder(self, hyps, *args):
+            prefixes.append(hyps[:, :4].tolist())
+            return super().forward_attention_decoder(hyps, *args)
+
+    results = beam_search(AMBIGUOUS_FRAMES) * 2
+    attention_rescoring(WhisperDecoder(), results, torch.zeros(2, 2, 4),
+                        torch.tensor([2, 2]), infos=infos)
+    assert prefixes == [[prefix] * len(result.nbest)
+                        for prefix, result in zip(expected, results)]
+
+
 @pytest.mark.parametrize("num_frames", [0, 1, 63, 64, 65, 129])
 def test_ctc_prefix_search_respects_frame_count(num_frames):
     # The first item has a repeated token separated by blank at a block

@@ -418,13 +418,15 @@ def attention_rescoring(
         if getattr(model, 'special_tokens', None) is not None \
                 and "transcribe" in model.special_tokens:
             prev_len = hyps_pad.size(1)
+            task = 'transcribe' if infos is None else infos["tasks"][b]
+            lang = 'en' if infos is None else infos["langs"][b]
             hyps_pad, _ = add_whisper_tokens(
                 model.special_tokens,
                 hyps_pad,
                 model.ignore_id,
-                tasks=[infos["tasks"][b]] * len(hyps),
+                tasks=[task] * len(hyps),
                 no_timestamp=True,
-                langs=[infos["langs"][b]] * len(hyps),
+                langs=[lang] * len(hyps),
                 use_prev=False)
             cur_len = hyps_pad.size(1)
             hyps_lens = hyps_lens + cur_len - prev_len
