@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import torch
+
 '''
 def subsequent_mask(
         size: int,
@@ -171,16 +172,22 @@ def add_optional_chunk_mask(xs: torch.Tensor,
             # chunk size is either [1, max_chunk_size] or full context(max_len).
             # Since we use 4 times subsampling and allow up to 1s(100 frames)
             # delay, the maximum frame is 100 / 4 = 25.
-            chunk_size = torch.randint(1, max_len, (1, )).item()
             num_left_chunks = -1
-            if chunk_size > max_len // 2 and enable_full_context:
+            if max_len <= 1:
                 chunk_size = max_len
             else:
-                chunk_size = chunk_size % max_chunk_size + 1
-                if use_dynamic_left_chunk:
-                    max_left_chunks = (max_len - 1) // chunk_size
-                    num_left_chunks = torch.randint(0, max_left_chunks,
-                                                    (1, )).item()
+                chunk_size = torch.randint(1, max_len, (1, )).item()
+                if chunk_size > max_len // 2 and enable_full_context:
+                    chunk_size = max_len
+                else:
+                    chunk_size = chunk_size % max_chunk_size + 1
+                    if use_dynamic_left_chunk:
+                        max_left_chunks = (max_len - 1) // chunk_size
+                        if max_left_chunks > 0:
+                            num_left_chunks = torch.randint(
+                                0, max_left_chunks, (1, )).item()
+                        else:
+                            num_left_chunks = 0
         chunk_masks = subsequent_chunk_mask(xs.size(1), chunk_size,
                                             num_left_chunks,
                                             xs.device)  # (L, L)
