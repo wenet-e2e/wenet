@@ -524,7 +524,7 @@ if __name__ == '__main__':
             cluster_id = ''
             cluster = []
             for line in open(cluster_file, 'r', encoding='utf-8'):
-                for token in line.decode('utf-8').rstrip('\n').split():
+                for token in line.split():
                     # end of cluster reached, like </Keyword>
                     if token[0:2] == '</' and token[len(token)-1] == '>' and \
                        token.lstrip('</').rstrip('>') == cluster_id :
