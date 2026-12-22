@@ -35,3 +35,35 @@ def test_utf8_cluster(script, tmp_path):
     ], text=True)
 
     assert "Keyword -> 0.00 % N=1 C=1 S=0 D=0 I=0" in output.splitlines()
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+@pytest.mark.parametrize("prefix", ["", "录音_"])
+@pytest.mark.parametrize("character_mode", [0, 1])
+def test_scoring_preserves_utterance_ids(script, prefix, character_mode, tmp_path):
+    test_dir = Path(__file__).resolve().parents[1]
+    path = test_dir.parent / "tools" / script
+    sample = test_dir / "resources" / "dataset" / "text"
+    rows = [line.split(maxsplit=1) for line in
+            sample.read_text(encoding="utf-8").splitlines()]
+    ref, hyp = tmp_path / "ref", tmp_path / "hyp"
+    ref.write_text("".join(f"{prefix}{uid} {text}\n" for uid, text in rows),
+                   encoding="utf-8")
+    hyp.write_text(
+        f"{prefix}{rows[1][0]}\t{rows[1][1]}\n"
+        f"{prefix}{rows[0][0]}\n",
+        encoding="utf-8",
+    )
+
+    output = subprocess.check_output([
+        sys.executable, "-X", "utf8", str(path), f"--char={character_mode}",
+        "--v=0", str(ref), str(hyp)
+    ], encoding="utf-8")
+
+    # The empty AISHELL hypothesis must count as deletions. The LibriSpeech
+    # hypothesis is listed first and must still match its own reference.
+    cer = script == "compute-cer.py"
+    deletions = len(rows[0][1]) if character_mode or cer else 1
+    english_words = rows[1][1].split()
+    correct = sum(map(len, english_words)) if cer else len(english_words)
+    assert f"N={correct + deletions} C={correct} S=0 D={deletions} I=0" in output
