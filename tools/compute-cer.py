@@ -90,7 +90,7 @@ def normalize(sentence, ignore_words, cs, split=None):
             continue
         if split and x in split:
             new_sentence += split[x]
-        if x.isalnum():
+        elif x.isalnum():
             for k in x:
                 new_sentence.append(k)
         else:
