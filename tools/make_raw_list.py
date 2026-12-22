@@ -28,7 +28,7 @@ if __name__ == '__main__':
     wav_table = {}
     with open(args.wav_file, 'r', encoding='utf8') as fin:
         for line in fin:
-            arr = line.strip().split()
+            arr = line.strip().split(maxsplit=1)
             assert len(arr) == 2
             wav_table[arr[0]] = arr[1]
 
