@@ -21,6 +21,24 @@ def test_reuse_alignment_space_across_utterances(script):
     assert len(scorer.space[-1]) == 2
 
 
+@pytest.mark.parametrize("script,units", [
+    ("compute-wer.py", 2),
+    ("compute-cer.py", 10),
+])
+def test_ascii_punctuation_in_character_mode(script, units, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    ref, hyp = tmp_path / "ref", tmp_path / "hyp"
+    ref.write_text("utt Hello world\n", encoding="utf-8")
+    hyp.write_text("utt Hello,world!? <noise,other>\n", encoding="utf-8")
+
+    output = subprocess.check_output([
+        sys.executable, str(path), "--char=1", "--v=0", str(ref), str(hyp)
+    ], text=True)
+
+    assert (f"Overall -> 0.00 % N={units} C={units} S=0 D=0 I=0"
+            in output.splitlines())
+
+
 @pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
 def test_utf8_cluster(script, tmp_path):
     path = Path(__file__).resolve().parents[2] / "tools" / script

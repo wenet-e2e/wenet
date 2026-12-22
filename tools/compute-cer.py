@@ -39,6 +39,8 @@ def characterize(string):
                 c = string[j]
                 if ord(c) >= 128 or (c in spacelist) or (c == sep):
                     break
+                if char != '<' and c in puncts:
+                    break
                 j += 1
             if j < len(string) and string[j] == '>':
                 j += 1
