@@ -67,3 +67,18 @@ def test_scoring_preserves_utterance_ids(script, prefix, character_mode, tmp_pat
     english_words = rows[1][1].split()
     correct = sum(map(len, english_words)) if cer else len(english_words)
     assert f"N={correct + deletions} C={correct} S=0 D={deletions} I=0" in output
+
+
+def test_cer_splitfile(tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / "compute-cer.py"
+    ref, hyp, split = tmp_path / "ref", tmp_path / "hyp", tmp_path / "split"
+    ref.write_text("utt 12개 사과\n", encoding="utf-8")
+    hyp.write_text("utt 열 두 개 사 과\n", encoding="utf-8")
+    split.write_text("12개 열 두 개\n", encoding="utf-8")
+
+    output = subprocess.check_output([
+        sys.executable, "-X", "utf8", str(path), "--char=0", "--v=0",
+        f"--splitfile={split}", str(ref), str(hyp)
+    ], encoding="utf-8")
+
+    assert "Overall -> 0.00 % N=5 C=5 S=0 D=0 I=0" in output.splitlines()
