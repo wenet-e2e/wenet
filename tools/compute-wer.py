@@ -47,6 +47,16 @@ def characterize(string):
     return res
 
 
+def split_utterance(line, tochar):
+    """Keep the utterance ID intact when splitting the transcript."""
+    if not tochar:
+        return line.split()
+    fields = line.split(maxsplit=1)
+    if len(fields) == 2:
+        return [fields[0], *characterize(fields[1])]
+    return fields
+
+
 def stripoff_tags(x):
     if not x: return ''
     chars = []
@@ -404,10 +414,7 @@ if __name__ == '__main__':
 
     with codecs.open(hyp_file, 'r', 'utf-8') as fh:
         for line in fh:
-            if tochar:
-                array = characterize(line)
-            else:
-                array = line.strip().split()
+            array = split_utterance(line, tochar)
             if len(array) == 0: continue
             fid = array[0]
             rec_set[fid] = normalize(array[1:], ignore_words, case_sensitive,
@@ -415,10 +422,7 @@ if __name__ == '__main__':
 
     # compute error rate on the interaction of reference file and hyp file
     for line in open(ref_file, 'r', encoding='utf-8'):
-        if tochar:
-            array = characterize(line)
-        else:
-            array = line.rstrip('\n').split()
+        array = split_utterance(line, tochar)
         if len(array) == 0: continue
         fid = array[0]
         if fid not in rec_set:
