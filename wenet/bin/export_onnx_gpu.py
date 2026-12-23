@@ -496,7 +496,8 @@ class StreamingEfficientConformerEncoder(torch.nn.Module):
                 cache mask
         """
         offset = offset.squeeze(1)  # (b, )
-        offset *= self.calculate_downsampling_factor(self.num_blocks + 1)
+        offset = offset * self.calculate_downsampling_factor(
+            self.num_blocks + 1)
 
         T = chunk_xs.size(1)
         chunk_mask = ~make_pad_mask(chunk_lens, T).unsqueeze(1)  # (b, 1, T)
@@ -544,13 +545,16 @@ class StreamingEfficientConformerEncoder(torch.nn.Module):
                 # We propose to double the chunk_size.
                 att_cache_trunc = (xs.size(1) + att_cache.size(3) // factor -
                                    pos_emb.size(1) + 1)
-            xs, _, new_att_cache, new_cnn_cache = layer(
+            i_kv_cache = att_cache[i][:, :, ::factor, :]
+            i_kv_cache = i_kv_cache[:, :, att_cache_trunc:, :]
+            size = att_cache.size(-1) // 2
+            kv_cache = (i_kv_cache[:, :, :, :size], i_kv_cache[:, :, :, size:])
+            xs, _, new_kv_cache, new_cnn_cache = layer(
                 xs,
                 att_mask,
                 pos_emb,
                 mask_pad=mask_pad,
-                att_cache=att_cache[i][:, :, ::factor, :][:, :,
-                                                          att_cache_trunc:, :],
+                att_cache=kv_cache,
                 cnn_cache=cnn_cache[i, :, :, :]
                 if cnn_cache.size(0) > 0 else cnn_cache,
             )
@@ -564,7 +568,8 @@ class StreamingEfficientConformerEncoder(torch.nn.Module):
                                     stride[efficient_index], ]
                 pos_emb = pos_emb[:, ::self.stride[efficient_index], :]
 
-            # shape(new_att_cache) = [batch, head, time2, outdim]
+            # shape(new_att_cache) = [batch, head, time2, outdim//head * 2]
+            new_att_cache = torch.cat(new_kv_cache, dim=-1)
             new_att_cache = new_att_cache[:, :, next_cache_start // factor:, :]
             # shape(new_cnn_cache) = [batch, 1, outdim, cache_t2]
             new_cnn_cache = new_cnn_cache.unsqueeze(1)  # shape(1):layerID

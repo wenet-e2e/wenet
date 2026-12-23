@@ -398,14 +398,16 @@ class EfficientConformerEncoder(torch.nn.Module):
                 # The time step is not divisible by the downsampling multiple
                 att_cache_trunc = xs.size(1) + \
                     att_cache.size(2) // factor - pos_emb.size(1) + 1
-            xs, _, new_att_cache, new_cnn_cache = layer(
+            i_kv_cache = att_cache[i:i + 1, :, ::factor, :]
+            i_kv_cache = i_kv_cache[:, :, att_cache_trunc:, :]
+            size = att_cache.size(-1) // 2
+            kv_cache = (i_kv_cache[:, :, :, :size], i_kv_cache[:, :, :, size:])
+            xs, _, new_kv_cache, new_cnn_cache = layer(
                 xs,
                 att_mask,
                 pos_emb,
                 mask_pad=mask_pad,
-                att_cache=att_cache[i:i +
-                                    1, :, ::factor, :][:, :,
-                                                       att_cache_trunc:, :],
+                att_cache=kv_cache,
                 cnn_cache=cnn_cache[i, :, :, :]
                 if cnn_cache.size(0) > 0 else cnn_cache)
 
@@ -418,7 +420,8 @@ class EfficientConformerEncoder(torch.nn.Module):
                                     stride[efficient_index]]
                 pos_emb = pos_emb[:, ::self.stride[efficient_index], :]
 
-            # shape(new_att_cache) = [batch, head, time2, outdim]
+            # shape(new_att_cache) = [batch, head, time2, outdim//head * 2]
+            new_att_cache = torch.cat(new_kv_cache, dim=-1)
             new_att_cache = new_att_cache[:, :, next_cache_start // factor:, :]
             # shape(new_cnn_cache) = [1, batch, outdim, cache_t2]
             new_cnn_cache = new_cnn_cache.unsqueeze(0)
