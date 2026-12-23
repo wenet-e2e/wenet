@@ -274,6 +274,16 @@ def test_sort_by_feats():
         for (r, h) in zip(expected, results))
 
 
+def test_parse_url_absolute_local_shard(tmp_path):
+    shard = tmp_path / "local shard.tar"
+    shard.write_bytes(b"local data")
+    for path in (str(shard), shard.as_posix()):
+        elem = processor.parse_url({"file_name": "data.list", "line": path})
+        with elem["stream"] as stream:
+            assert "process" not in elem
+            assert stream.read() == b"local data"
+
+
 @pytest.mark.parametrize("url", [
     "https://bucket.example/shard-0.tar?X-Amz-Date=20261215&X-Amz-Signature=ab",
     "http://host.example/data/shard 0.tar",
