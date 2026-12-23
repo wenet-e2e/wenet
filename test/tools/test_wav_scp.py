@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.compute_cmvn_stats import AudioDataset
+from tools.compute_cmvn_stats import AudioDataset, CollateFunc
 from tools.compute_fbank_feats import load_wav_scp, load_wav_segments
 from wenet.dataset.kaldi_io import read_mat_ark
 from wenet.utils.audio_utils import time_to_sample
@@ -62,6 +62,17 @@ def test_fbank_segment_keeps_complete_frame(recording, tmp_path, monkeypatch):
 def test_cmvn_wav_paths(recording):
     scp, wav = recording
     assert AudioDataset(scp)[0] == ("rec", wav)
+
+
+def test_cmvn_segment_keeps_complete_frame(tmp_path):
+    path = tmp_path / "audio.wav"
+    with wave.open(str(path), "wb") as audio:
+        audio.setparams((1, 2, 24000, 0, "NONE", ""))
+        audio.writeframes(bytes(2400))
+    # The end timestamp is sample 864, just enough for a 600-sample frame.
+    collate = CollateFunc(feat_dim=80, resample_rate=0)
+    frames, _, _ = collate([("utt", f"{path},0.011,0.036")])
+    assert frames == 1
 
 
 def test_wav_duration(recording, tmp_path, monkeypatch):

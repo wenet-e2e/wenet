@@ -12,7 +12,8 @@ import torchaudio.compliance.kaldi as kaldi
 import yaml
 from torch.utils.data import DataLoader, Dataset
 
-from wenet.utils.audio_utils import audio_sample_rate, load_audio
+from wenet.utils.audio_utils import (audio_sample_rate, load_audio,
+                                     time_to_sample)
 
 
 class CollateFunc(object):
@@ -36,8 +37,8 @@ class CollateFunc(object):
             # len(value) == 3 means segmented wav.scp,
             # len(value) == 1 means original wav.scp
             if len(value) == 3:
-                start_frame = int(float(value[1]) * sample_rate)
-                end_frame = int(float(value[2]) * sample_rate)
+                start_frame = time_to_sample(float(value[1]), sample_rate)
+                end_frame = time_to_sample(float(value[2]), sample_rate)
                 waveform, sample_rate = load_audio(
                     wav_path,
                     num_frames=end_frame - start_frame,
