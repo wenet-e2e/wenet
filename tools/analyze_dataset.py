@@ -37,7 +37,7 @@ import time
 import librosa
 import numpy
 
-from wenet.dataset.processor import AUDIO_FORMAT_SETS
+from wenet.dataset.processor import AUDIO_FORMAT_SETS, decode_wav
 from wenet.utils.audio_utils import load_audio
 from wenet.utils.file_utils import read_lists
 
@@ -72,7 +72,14 @@ def analyze(datas, output_file, thread_id):
             if type(data['wav']) is numpy.ndarray:
                 y, sample_rate = data['wav'], data['sample_rate']
                 data['wav'] = "None"  # NOTE(xcsong): Do not save wav.
-            elif type(data['wav'] is str):
+            elif 'start' in data:
+                segment = decode_wav(data.copy())
+                sample_rate = 16000
+                y = librosa.resample(
+                    librosa.to_mono(segment['wav'].numpy()),
+                    orig_sr=segment['sample_rate'],
+                    target_sr=sample_rate)
+            else:
                 y, sample_rate = librosa.load(data['wav'], sr=16000)
             data['dur'] = len(y) / sample_rate
             data['txt_length'] = len(data['txt'])
