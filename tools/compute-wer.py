@@ -325,6 +325,8 @@ if __name__ == '__main__':
             b = sys.argv[1][len(a):]
             del sys.argv[1]
             max_words_per_line = int(b)
+            if max_words_per_line <= 0:
+                sys.exit("--maxw must be a positive integer")
             continue
         a = '--rt='
         if sys.argv[1].startswith(a):
