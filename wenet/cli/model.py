@@ -61,6 +61,9 @@ def load_feature(model_name_or_path):
     def compute_feature(wav_file):
         sample = {'key': wav_file, 'wav': wav_file}
         sample = processor.decode_wav(sample)
+        if sample['wav'].size(0) > 1:
+            sample = processor.singal_channel(
+                sample, **conf.get('singal_channel_conf', {}))
         sample = processor.resample(sample, 16000)
         sample = feats_func(sample, **feats_conf)
         return sample['feat']
