@@ -68,7 +68,7 @@ class AudioDataset(Dataset):
         self.items = []
         with codecs.open(data_file, 'r', encoding='utf-8') as f:
             for line in f:
-                arr = line.strip().split()
+                arr = line.strip().split(maxsplit=1)
                 self.items.append((arr[0], arr[1]))
 
     def __len__(self):

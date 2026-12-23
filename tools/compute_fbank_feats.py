@@ -52,7 +52,7 @@ def load_wav_scp(wav_scp_file):
     wav_list = []
     with open(wav_scp_file, 'r', encoding='utf8') as fin:
         for line in fin:
-            arr = line.strip().split()
+            arr = line.strip().split(maxsplit=1)
             assert len(arr) == 2
             wav_list.append((arr[0], arr[1]))
     return wav_list
@@ -63,7 +63,7 @@ def load_wav_scp_dict(wav_scp_file):
     wav_dict = {}
     with open(wav_scp_file, 'r', encoding='utf8') as fin:
         for line in fin:
-            arr = line.strip().split()
+            arr = line.strip().split(maxsplit=1)
             assert len(arr) == 2
             wav_dict[arr[0]] = arr[1]
     return wav_dict
