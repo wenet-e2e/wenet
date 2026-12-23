@@ -55,8 +55,8 @@ class AudioIterableDataset(IterableDataset):
             url = sample["src"]
             try:
                 pr = urlparse(url)
-                # local file
-                if pr.scheme == "" or pr.scheme == "file":
+                # urlparse treats a Windows drive letter as a URL scheme.
+                if os.path.isabs(url) or pr.scheme in ("", "file"):
                     stream = open(url, "rb")
                 # network file, such as HTTP(HDFS/OSS/S3)/HTTPS/SCP
                 else:
