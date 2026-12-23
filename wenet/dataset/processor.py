@@ -30,7 +30,8 @@ from langid.langid import LanguageIdentifier, model
 from torch.nn.utils.rnn import pad_sequence
 
 from wenet.text.base_tokenizer import BaseTokenizer
-from wenet.utils.audio_utils import audio_sample_rate, load_audio
+from wenet.utils.audio_utils import (audio_sample_rate, load_audio,
+                                     time_to_sample)
 
 AUDIO_FORMAT_SETS = set(['flac', 'mp3', 'm4a', 'ogg', 'opus', 'wav', 'wma'])
 
@@ -151,8 +152,8 @@ def decode_wav(sample):
     if 'start' in sample:
         assert 'end' in sample
         sample_rate = audio_sample_rate(wav_file)
-        start_frame = int(sample['start'] * sample_rate)
-        end_frame = int(sample['end'] * sample_rate)
+        start_frame = time_to_sample(sample['start'], sample_rate)
+        end_frame = time_to_sample(sample['end'], sample_rate)
         waveform, _ = load_audio(wav_file,
                                  num_frames=end_frame - start_frame,
                                  frame_offset=start_frame)

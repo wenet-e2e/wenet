@@ -18,7 +18,8 @@ import logging
 import torchaudio.compliance.kaldi as kaldi
 
 import wenet.dataset.kaldi_io as kaldi_io
-from wenet.utils.audio_utils import audio_sample_rate, load_audio
+from wenet.utils.audio_utils import (audio_sample_rate, load_audio,
+                                     time_to_sample)
 
 
 def parse_opts():
@@ -105,8 +106,10 @@ if __name__ == '__main__':
                 assert len(item) == 4
                 key, wav_path, start, end = item
                 sample_rate = audio_sample_rate(wav_path)
-                frame_offset = int(start * sample_rate)
-                num_frames = int((end - start) * sample_rate)
+                # Match make_shard_list.py's sample boundaries. Subtracting
+                # timestamps first can lose a sample from a complete window.
+                frame_offset = time_to_sample(start, sample_rate)
+                num_frames = time_to_sample(end, sample_rate) - frame_offset
                 waveform, sample_rate = load_audio(
                     wav_path, frame_offset, num_frames)
 
