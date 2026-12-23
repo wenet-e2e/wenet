@@ -64,6 +64,23 @@ def test_alignment_ties_preserve_token_counts(script):
     assert b["sub"] == 0
 
 
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+@pytest.mark.parametrize("option", ["cs", "rt", "char", "v"])
+def test_false_matches_zero(script, option, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    ref, hyp = tmp_path / "ref", tmp_path / "hyp"
+    ref.write_text("utt Hello,world <noise>\n", encoding="utf-8")
+    hyp.write_text("utt hello,world\n", encoding="utf-8")
+
+    def score(value):
+        return subprocess.check_output([
+            sys.executable, str(path), f"--{option}={value}",
+            str(ref), str(hyp)
+        ])
+
+    assert score("False") == score("0")
+
+
 @pytest.mark.parametrize("script,units", [
     ("compute-wer.py", 2),
     ("compute-cer.py", 10),

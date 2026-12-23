@@ -323,13 +323,13 @@ if __name__ == '__main__':
         if sys.argv[1].startswith(a):
             b = sys.argv[1][len(a):].lower()
             del sys.argv[1]
-            remove_tag = (b == 'true') or (b != '0')
+            remove_tag = b not in ('0', 'false')
             continue
         a = '--cs='
         if sys.argv[1].startswith(a):
             b = sys.argv[1][len(a):].lower()
             del sys.argv[1]
-            case_sensitive = (b == 'true') or (b != '0')
+            case_sensitive = b not in ('0', 'false')
             continue
         a = '--cluster='
         if sys.argv[1].startswith(a):
@@ -361,7 +361,7 @@ if __name__ == '__main__':
         if sys.argv[1].startswith(a):
             b = sys.argv[1][len(a):].lower()
             del sys.argv[1]
-            tochar = (b == 'true') or (b != '0')
+            tochar = b not in ('0', 'false')
             continue
         a = '--v='
         if sys.argv[1].startswith(a):
@@ -371,7 +371,7 @@ if __name__ == '__main__':
             try:
                 verbose = int(b)
             except Exception:
-                if b == 'true' or b != '0':
+                if b != 'false':
                     verbose = 1
             continue
         a = '--padding-symbol='
