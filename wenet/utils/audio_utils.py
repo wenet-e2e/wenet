@@ -8,11 +8,21 @@ torchaudio.load.
 
 import io
 import os
+from decimal import Decimal
 from typing import Optional
 
 import soundfile as sf
 import torch
 import torchaudio
+
+
+def time_to_sample(seconds: float, sample_rate: int) -> int:
+    """Truncate fractional samples without losing exact decimal boundaries.
+
+    For example, the timestamp 0.009 at 24 kHz denotes sample 216, but
+    multiplying the binary float gives 215.99999999999997.
+    """
+    return int(Decimal(str(seconds)) * sample_rate)
 
 
 def load_audio(file, frame_offset: int = 0, num_frames: int = -1):

@@ -25,7 +25,7 @@ import time
 import torch
 import torchaudio
 
-from wenet.utils.audio_utils import load_audio, save_audio
+from wenet.utils.audio_utils import load_audio, save_audio, time_to_sample
 
 AUDIO_FORMAT_SETS = set(['flac', 'mp3', 'm4a', 'ogg', 'opus', 'wav', 'wma'])
 
@@ -63,8 +63,8 @@ def write_tar_file(data_list,
                     waveforms, sample_rate = load_audio(wav)
                     read_time += (time.time() - ts)
                     prev_wav = wav
-                start = int(start * sample_rate)
-                end = int(end * sample_rate)
+                start = time_to_sample(start, sample_rate)
+                end = time_to_sample(end, sample_rate)
                 audio = waveforms[:1, start:end]
                 audio = torchaudio.transforms.Resample(sample_rate,
                                                        resample)(audio)

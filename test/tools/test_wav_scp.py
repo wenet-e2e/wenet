@@ -9,6 +9,8 @@ import pytest
 
 from tools.compute_cmvn_stats import AudioDataset
 from tools.compute_fbank_feats import load_wav_scp, load_wav_segments
+from wenet.dataset.kaldi_io import read_mat_ark
+from wenet.utils.audio_utils import time_to_sample
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools"
 
@@ -31,6 +33,30 @@ def test_fbank_wav_paths(recording, tmp_path):
     segments.write_text("utt rec 0 0.1\n", encoding="utf-8")
     assert load_wav_scp(scp) == [("rec", wav)]
     assert load_wav_segments(scp, segments) == [("utt", wav, 0, 0.1)]
+
+
+def test_decimal_segment_boundary():
+    assert time_to_sample(0.009, 24000) == 216
+    # A genuinely fractional position is still truncated.
+    assert time_to_sample(0.009, 44100) == 396
+
+
+def test_fbank_segment_keeps_complete_frame(recording, tmp_path, monkeypatch):
+    scp, _ = recording
+    segments = tmp_path / "segments"
+    # Samples [16, 416) at 16 kHz are exactly one 25 ms analysis window.
+    segments.write_text("utt rec 0.001 0.026\n", encoding="utf-8")
+    ark = tmp_path / "feats.ark"
+    script = str(TOOLS / "compute_fbank_feats.py")
+    monkeypatch.setattr(sys, "argv", [
+        script, "--segments", str(segments), str(scp), str(ark),
+        str(tmp_path / "feats.scp")
+    ])
+    runpy.run_path(script, run_name="__main__")
+    with ark.open("rb") as stream:
+        (key, features), = read_mat_ark(stream)
+    assert key == "utt"
+    assert features.shape == (1, 80)
 
 
 def test_cmvn_wav_paths(recording):
