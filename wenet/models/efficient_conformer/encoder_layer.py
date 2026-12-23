@@ -17,8 +17,11 @@
 """Encoder self-attention layer definition."""
 
 from typing import Optional, Tuple
+
 import torch
 from torch import nn
+
+from wenet.models.transformer.attention import T_CACHE
 
 
 class StrideConformerEncoderLayer(nn.Module):
@@ -79,9 +82,10 @@ class StrideConformerEncoderLayer(nn.Module):
         mask: torch.Tensor,
         pos_emb: torch.Tensor,
         mask_pad: torch.Tensor = torch.ones((0, 0, 0), dtype=torch.bool),
-        att_cache: torch.Tensor = torch.zeros((0, 0, 0, 0)),
+        att_cache: T_CACHE = (torch.zeros(
+            (0, 0, 0, 0)), torch.zeros((0, 0, 0, 0))),
         cnn_cache: torch.Tensor = torch.zeros((0, 0, 0, 0)),
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> Tuple[torch.Tensor, torch.Tensor, T_CACHE, torch.Tensor]:
         """Compute encoded features.
 
         Args:
@@ -92,15 +96,15 @@ class StrideConformerEncoderLayer(nn.Module):
                 for ConformerEncoderLayer.
             mask_pad (torch.Tensor): batch padding mask used for conv module.
                 (#batch, 1，time), (0, 0, 0) means fake mask.
-            att_cache (torch.Tensor): Cache tensor of the KEY & VALUE
-                (#batch=1, head, cache_t1, d_k * 2), head * d_k == size.
+            att_cache (T_CACHE): Cache tensors of the KEY & VALUE,
+                both (#batch=1, head, cache_t1, d_k), head * d_k == size.
             cnn_cache (torch.Tensor): Convolution cache in conformer layer
                 (#batch=1, size, cache_t2)
         Returns:
             torch.Tensor: Output tensor (#batch, time, size).
             torch.Tensor: Mask tensor (#batch, time, time).
-            torch.Tensor: att_cache tensor,
-                (#batch=1, head, cache_t1 + time, d_k * 2).
+            T_CACHE: att_cache tensors of the KEY & VALUE,
+                both (#batch=1, head, cache_t1 + time, d_k).
             torch.Tensor: cnn_cahce tensor (#batch, size, cache_t2).
         """
 
