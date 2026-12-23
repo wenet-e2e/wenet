@@ -18,18 +18,18 @@ from __future__ import print_function
 import argparse
 import copy
 import logging
+import math
 import os
 import sys
 
 import torch
 import yaml
+from textgrid import IntervalTier, TextGrid
 from torch.utils.data import DataLoader
-from textgrid import TextGrid, IntervalTier
-import math
 
 from wenet.dataset.dataset import Dataset
-from wenet.utils.ctc_utils import force_align
 from wenet.utils.common import get_subsample
+from wenet.utils.ctc_utils import force_align, get_blank_id
 from wenet.utils.init_model import init_model
 from wenet.utils.init_tokenizer import init_tokenizer
 
@@ -55,7 +55,8 @@ def generator_textgrid(maxtime, lines, output):
 def get_frames_timestamp(alignment,
                          prob,
                          blank_thres=0.999,
-                         thres=0.0000000001):
+                         thres=0.0000000001,
+                         blank_id=0):
     # convert alignment to a praat format, which is a doing phonetics
     # by computer and helps analyzing alignment
     timestamp = []
@@ -64,7 +65,7 @@ def get_frames_timestamp(alignment,
     end = 0
     local_start = 0
     while end < len(alignment):
-        while end < len(alignment) and alignment[end] == 0:
+        while end < len(alignment) and alignment[end] == blank_id:
             end += 1
         if end == len(alignment):
             timestamp[-1] += alignment[start:]
@@ -75,7 +76,7 @@ def get_frames_timestamp(alignment,
         local_start = end - 1
         # find the possible front border for current token
         while local_start >= start and (
-                prob[local_start][0] < math.log(blank_thres)
+                prob[local_start][blank_id] < math.log(blank_thres)
                 or prob[local_start][alignment[end - 1]] > math.log(thres)):
             alignment[local_start] = alignment[end - 1]
             local_start -= 1
@@ -85,7 +86,7 @@ def get_frames_timestamp(alignment,
     return timestamp
 
 
-def get_labformat(timestamp, subsample):
+def get_labformat(timestamp, subsample, blank_id=0):
     begin = 0
     begin_time = 0
     duration = 0
@@ -95,11 +96,11 @@ def get_labformat(timestamp, subsample):
         subsample = get_subsample(configs)
         # time duration
         i = 0
-        while t[i] == 0:
+        while t[i] == blank_id:
             i += 1
         begin = i
         dur = 0
-        while i < len(t) and t[i] != 0:
+        while i < len(t) and t[i] != blank_id:
             i += 1
             dur += 1
         begin = begin_time + begin * 0.01 * subsample
@@ -112,7 +113,7 @@ def get_labformat(timestamp, subsample):
         else:  # last token
             non_blank = 0
             for i in t:
-                if i != 0:
+                if i != blank_id:
                     token = i
                     break
             print("{:.2f} {:.2f} {}".format(begin, begin + duration,
@@ -203,14 +204,21 @@ if __name__ == '__main__':
     ali_conf['filter_conf']['min_output_input_ratio'] = 0
     ali_conf['speed_perturb'] = False
     ali_conf['spec_aug'] = False
+    ali_conf['spec_sub'] = False
     ali_conf['spec_trim'] = False
     ali_conf['shuffle'] = False
     ali_conf['sort'] = False
-    ali_conf['fbank_conf']['dither'] = 0.0
+    ali_conf['cycle'] = 1
+    ali_conf['list_shuffle'] = False
+    if 'fbank_conf' in ali_conf:
+        ali_conf['fbank_conf']['dither'] = 0.0
+    elif 'mfcc_conf' in ali_conf:
+        ali_conf['mfcc_conf']['dither'] = 0.0
     ali_conf['batch_conf']['batch_type'] = "static"
     ali_conf['batch_conf']['batch_size'] = args.batch_size
 
     tokenizer = init_tokenizer(configs)
+    _, blank_id = get_blank_id(configs, tokenizer.symbol_table)
     ali_dataset = Dataset(args.data_type,
                           args.input_file,
                           tokenizer,
@@ -230,12 +238,11 @@ if __name__ == '__main__':
                                encoding='utf-8') as fout:
         for batch_idx, batch in enumerate(ali_data_loader):
             print("#" * 80)
-            key, feat, target, feats_length, target_length = batch
-
-            feat = feat.to(device)
-            target = target.to(device)
-            feats_length = feats_length.to(device)
-            target_length = target_length.to(device)
+            key = batch["keys"]
+            feat = batch["feats"].to(device)
+            target = batch["target"].to(device)
+            feats_length = batch["feats_lengths"].to(device)
+            target_length = batch["target_lengths"].to(device)
             # Let's assume B = batch_size and N = beam_size
             # 1. Encoder
             encoder_out, encoder_mask = model._forward_encoder(
@@ -246,14 +253,15 @@ if __name__ == '__main__':
             # print(ctc_probs.size(1))
             ctc_probs = ctc_probs.squeeze(0)
             target = target.squeeze(0)
-            alignment = force_align(ctc_probs, target)
+            alignment = force_align(ctc_probs, target, blank_id).tolist()
             fout.write('{} {}\n'.format(key[0], alignment))
 
             if args.gen_praat:
                 timestamp = get_frames_timestamp(alignment, ctc_probs,
-                                                 args.blank_thres, args.thres)
+                                                 args.blank_thres, args.thres,
+                                                 blank_id)
                 subsample = get_subsample(configs)
-                labformat = get_labformat(timestamp, subsample)
+                labformat = get_labformat(timestamp, subsample, blank_id)
 
                 lab_path = os.path.join(os.path.dirname(args.result_file),
                                         key[0] + ".lab")
