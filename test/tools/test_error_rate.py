@@ -82,3 +82,29 @@ def test_cer_splitfile(tmp_path):
     ], encoding="utf-8")
 
     assert "Overall -> 0.00 % N=5 C=5 S=0 D=0 I=0" in output.splitlines()
+
+
+@pytest.mark.parametrize("script, token", [("compute-wer.py", "aps"),
+                                           ("compute-cer.py", "a")])
+@pytest.mark.parametrize("cs", [0, 1])
+def test_cluster_case(script, token, cs, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    ref, hyp = tmp_path / "ref", tmp_path / "hyp"
+    ref.write_text(f"utt 봄 {token}\n", encoding="utf-8")
+    hyp.write_text("utt 봄\n", encoding="utf-8")
+    cluster = tmp_path / "cluster"
+    cluster.write_text(f"<Lower> {token} </Lower>\n"
+                       f"<Upper> {token.upper()} </Upper>\n"
+                       f"<Both> {token} {token.upper()} </Both>\n",
+                       encoding="utf-8")
+
+    lines = subprocess.check_output([
+        sys.executable, "-X", "utf8", str(path), "--char=0", "--v=1",
+        f"--cs={cs}", f"--cluster={cluster}", str(ref), str(hyp)
+    ], encoding="utf-8").splitlines()
+
+    deleted = "100.00 % N=1 C=0 S=0 D=1 I=0"
+    empty = "0.00 % N=0 C=0 S=0 D=0 I=0"
+    assert f"Lower -> {deleted}" in lines
+    assert f"Upper -> {empty if cs else deleted}" in lines
+    assert f"Both -> {deleted}" in lines
