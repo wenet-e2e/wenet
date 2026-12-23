@@ -346,7 +346,6 @@ def attention_beam_search(
             for (i_layer, value) in cache['self_att_cache'].items()
         }
         # NOTE(Mddct): we don't need select cross att here
-        torch.cuda.empty_cache()
         scores = scores.view(-1, 1)  # (B*N, 1)
         # 2.4. Compute base index in top_k_index,
         # regard top_k_index as (B*N*N),regard offset_k_index as (B*N),

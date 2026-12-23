@@ -1,7 +1,12 @@
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import pytest
 import torch
 
-from wenet.models.transformer.search import (attention_rescoring,
+from wenet.models.transformer.decoder import TransformerDecoder
+from wenet.models.transformer.search import (attention_beam_search,
+                                             attention_rescoring,
                                              ctc_prefix_beam_search)
 from wenet.utils.context_graph import ContextGraph
 
@@ -138,3 +143,23 @@ def test_ctc_prefix_search_respects_frame_count(num_frames):
     assert first.times == [0, 64][:len(expected)]
     assert list(second.tokens) == [2]
     assert second.times == [0]
+
+
+@torch.no_grad()
+def test_attention_beam_search_keeps_allocator_cache(monkeypatch):
+    empty_cache = Mock()
+    monkeypatch.setattr(torch.cuda, 'empty_cache', empty_cache)
+    decoder = TransformerDecoder(VOCAB_SIZE, 8, num_blocks=1,
+                                 linear_units=16).eval()
+    # Keep both beams alive for several steps with a predictable best token.
+    decoder.output_layer.weight.zero_()
+    decoder.output_layer.bias.zero_()
+    decoder.output_layer.bias[1] = 4
+    decoder.output_layer.bias[2] = 2
+    model = SimpleNamespace(decoder=decoder, sos=VOCAB_SIZE - 2,
+                            eos=VOCAB_SIZE - 1)
+    result = attention_beam_search(model, torch.zeros(1, 3, 8),
+                                   torch.ones(1, 1, 3, dtype=torch.bool),
+                                   beam_size=2)
+    assert result[0].tokens == [1, 1, 1]
+    empty_cache.assert_not_called()
