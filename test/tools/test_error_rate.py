@@ -7,6 +7,33 @@ import pytest
 
 
 @pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+@pytest.mark.parametrize("width", [0, -1])
+def test_reject_nonpositive_alignment_width(script, width, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    # Empty transcripts keep a regression from printing unbounded alignments.
+    transcript = tmp_path / "text"
+    transcript.touch()
+    result = subprocess.run([
+        sys.executable, str(path), f"--maxw={width}", str(transcript),
+        str(transcript)
+    ], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "--maxw" in result.stderr
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_alignment_width_one(script, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    transcript = tmp_path / "text"
+    transcript.write_text("utt a b\n", encoding="utf-8")
+    output = subprocess.check_output([
+        sys.executable, str(path), "--maxw=1", str(transcript),
+        str(transcript)
+    ], text=True, timeout=10)
+    assert output.count("lab:") == output.count("rec:") == 2
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
 def test_reuse_alignment_space_across_utterances(script):
     path = Path(__file__).resolve().parents[2] / "tools" / script
     calculator = runpy.run_path(str(path))["Calculator"]
