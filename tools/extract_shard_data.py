@@ -153,7 +153,7 @@ def main():
         dataset,
         batch_size=args.batch_size,
         num_workers=args.num_workers,
-        collate_fn=lambda x: x,
+        collate_fn=list,
     )
 
     total_duration = 0.0
@@ -192,7 +192,7 @@ def main():
         f.close()
 
     print(
-        f"Mode: {args.flag} total duration: {total_duration/3600} h "
+        f"Mode: {args.flag} total duration: {total_duration / 3600} h "
         f"saved to: {args.out_file}"
     )
 
