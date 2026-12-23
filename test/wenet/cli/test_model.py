@@ -44,3 +44,15 @@ def test_singal_channel_conf(tmp_path):
     })
     # A mono file has no channel 1 and is used as it is.
     torch.testing.assert_close(compute_feature(stereo), compute_feature(WAV))
+
+
+def test_dither_is_off(tmp_path):
+    compute_feature = feature_function(
+        tmp_path, {"fbank_conf": {
+            "num_mel_bins": 80,
+            "dither": 1.0
+        }})
+    torch.testing.assert_close(compute_feature(WAV),
+                               compute_feature(WAV),
+                               rtol=0,
+                               atol=0)
