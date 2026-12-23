@@ -46,6 +46,22 @@ def test_reuse_alignment_space_across_utterances(script):
 
     # Only the first two rows were needed for the long hypothesis.
     assert len(scorer.space[-1]) == 2
+    assert all(isinstance(row, bytearray) for row in scorer.space)
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_alignment_ties_preserve_token_counts(script):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    scorer = runpy.run_path(str(path))["Calculator"]()
+    # Swapping two tokens costs the same as two substitutions. The old
+    # deletion-first path matches A and counts B as inserted and deleted.
+    result = scorer.calculate(["A", "B"], ["B", "A"])
+    assert result["lab"] == ["", "A", "B"]
+    assert result["rec"] == ["B", "A", ""]
+    assert scorer.cluster(["A"])["cor"] == 1
+    b = scorer.cluster(["B"])
+    assert b["ins"] == b["del"] == 1
+    assert b["sub"] == 0
 
 
 @pytest.mark.parametrize("script,units", [

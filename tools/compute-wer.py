@@ -111,20 +111,18 @@ class Calculator:
         # Initialization
         lab.insert(0, '')
         rec.insert(0, '')
+        # Keep one traceback byte per cell. Only the two active rows need
+        # distances, and each utterance can reuse the existing row capacity.
+        correct, substitute, delete, insert = range(4)
         while len(self.space) < len(lab):
-            self.space.append([])
-        # Grow only the rows needed for this utterance. The boundaries
-        # and edit-distance loop overwrite every active cell before use.
+            self.space.append(bytearray())
         for i in range(len(lab)):
             row = self.space[i]
-            while len(row) < len(rec):
-                row.append({'dist': 0, 'error': 'non'})
-            row[0]['dist'] = i
-            row[0]['error'] = 'del'
-        for j in range(len(rec)):
-            self.space[0][j]['dist'] = j
-            self.space[0][j]['error'] = 'ins'
-        self.space[0][0]['error'] = 'non'
+            if len(row) < len(rec):
+                row.extend(bytes(len(rec) - len(row)))
+            row[0] = delete
+        for j in range(1, len(rec)):
+            self.space[0][j] = insert
         for token in lab:
             if token not in self.data and len(token) > 0:
                 self.data[token] = {
@@ -143,34 +141,27 @@ class Calculator:
                     'ins': 0,
                     'del': 0
                 }
-        # Computing edit distance
-        for i, lab_token in enumerate(lab):
-            for j, rec_token in enumerate(rec):
-                if i == 0 or j == 0:
-                    continue
-                min_dist = sys.maxsize
-                min_error = 'none'
-                dist = self.space[i - 1][j]['dist'] + self.cost['del']
-                error = 'del'
-                if dist < min_dist:
-                    min_dist = dist
-                    min_error = error
-                dist = self.space[i][j - 1]['dist'] + self.cost['ins']
-                error = 'ins'
-                if dist < min_dist:
-                    min_dist = dist
-                    min_error = error
-                if lab_token == rec_token:
-                    dist = self.space[i - 1][j - 1]['dist'] + self.cost['cor']
-                    error = 'cor'
-                else:
-                    dist = self.space[i - 1][j - 1]['dist'] + self.cost['sub']
-                    error = 'sub'
-                if dist < min_dist:
-                    min_dist = dist
-                    min_error = error
-                self.space[i][j]['dist'] = min_dist
-                self.space[i][j]['error'] = min_error
+        # Preserve the tie order: deletion, insertion, then diagonal.
+        previous = list(range(len(rec)))
+        current = [0] * len(rec)
+        for i in range(1, len(lab)):
+            row = self.space[i]
+            current[0] = i
+            for j in range(1, len(rec)):
+                best = previous[j] + self.cost['del']
+                direction = delete
+                dist = current[j - 1] + self.cost['ins']
+                if dist < best:
+                    best = dist
+                    direction = insert
+                match = lab[i] == rec[j]
+                dist = previous[j - 1] + self.cost['cor' if match else 'sub']
+                if dist < best:
+                    best = dist
+                    direction = correct if match else substitute
+                current[j] = best
+                row[j] = direction
+            previous, current = current, previous
         # Tracing back
         result = {
             'lab': [],
@@ -183,49 +174,46 @@ class Calculator:
         }
         i = len(lab) - 1
         j = len(rec) - 1
-        while True:
-            if self.space[i][j]['error'] == 'cor':  # correct
+        while i or j:
+            direction = self.space[i][j]
+            if direction == correct:  # correct
                 if len(lab[i]) > 0:
                     self.data[lab[i]]['all'] = self.data[lab[i]]['all'] + 1
                     self.data[lab[i]]['cor'] = self.data[lab[i]]['cor'] + 1
                     result['all'] = result['all'] + 1
                     result['cor'] = result['cor'] + 1
-                result['lab'].insert(0, lab[i])
-                result['rec'].insert(0, rec[j])
+                result['lab'].append(lab[i])
+                result['rec'].append(rec[j])
                 i = i - 1
                 j = j - 1
-            elif self.space[i][j]['error'] == 'sub':  # substitution
+            elif direction == substitute:  # substitution
                 if len(lab[i]) > 0:
                     self.data[lab[i]]['all'] = self.data[lab[i]]['all'] + 1
                     self.data[lab[i]]['sub'] = self.data[lab[i]]['sub'] + 1
                     result['all'] = result['all'] + 1
                     result['sub'] = result['sub'] + 1
-                result['lab'].insert(0, lab[i])
-                result['rec'].insert(0, rec[j])
+                result['lab'].append(lab[i])
+                result['rec'].append(rec[j])
                 i = i - 1
                 j = j - 1
-            elif self.space[i][j]['error'] == 'del':  # deletion
+            elif direction == delete:  # deletion
                 if len(lab[i]) > 0:
                     self.data[lab[i]]['all'] = self.data[lab[i]]['all'] + 1
                     self.data[lab[i]]['del'] = self.data[lab[i]]['del'] + 1
                     result['all'] = result['all'] + 1
                     result['del'] = result['del'] + 1
-                result['lab'].insert(0, lab[i])
-                result['rec'].insert(0, "")
+                result['lab'].append(lab[i])
+                result['rec'].append("")
                 i = i - 1
-            elif self.space[i][j]['error'] == 'ins':  # insertion
+            elif direction == insert:  # insertion
                 if len(rec[j]) > 0:
                     self.data[rec[j]]['ins'] = self.data[rec[j]]['ins'] + 1
                     result['ins'] = result['ins'] + 1
-                result['lab'].insert(0, "")
-                result['rec'].insert(0, rec[j])
+                result['lab'].append("")
+                result['rec'].append(rec[j])
                 j = j - 1
-            elif self.space[i][j]['error'] == 'non':  # starting point
-                break
-            else:  # shouldn't reach here
-                print(
-                    'this should not happen , i = {i} , j = {j} , error = {error}'
-                    .format(i=i, j=j, error=self.space[i][j]['error']))
+        result['lab'].reverse()
+        result['rec'].reverse()
         return result
 
     def overall(self):
