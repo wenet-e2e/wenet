@@ -91,6 +91,30 @@ class EBranchformerEncoderLayer(torch.nn.Module):
         self.merge_proj = torch.nn.Linear(size + size, size)
         self.stochastic_depth_rate = stochastic_depth_rate
 
+    def _split_cnn_cache(
+            self, cnn_cache: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Split cnn_cache into the caches of cgmlp and of the merge module."""
+        if self.lorder == 0 or cnn_cache.size(2) == 0:
+            return cnn_cache, torch.zeros((0, 0, 0),
+                                          dtype=cnn_cache.dtype,
+                                          device=cnn_cache.device)
+        cgmlp_channels = cnn_cache.size(1) - 2 * self.size
+        cgmlp_cache = cnn_cache[:, :cgmlp_channels, -self.cgmlp.csgu.lorder:]
+        return cgmlp_cache, cnn_cache[:, cgmlp_channels:, -self.lorder:]
+
+    def _join_cnn_cache(self, cgmlp_cache: torch.Tensor,
+                        merge_cache: torch.Tensor) -> torch.Tensor:
+        """Stack both caches along the channels, the shorter one is padded
+        with zeros on the left."""
+        if cgmlp_cache.size(2) == 0:
+            return merge_cache
+        cache_t = max(cgmlp_cache.size(2), merge_cache.size(2))
+        cgmlp_cache = nn.functional.pad(cgmlp_cache,
+                                        (cache_t - cgmlp_cache.size(2), 0))
+        merge_cache = nn.functional.pad(merge_cache,
+                                        (cache_t - merge_cache.size(2), 0))
+        return torch.cat((cgmlp_cache, merge_cache), dim=1)
+
     def _forward(
         self,
         x: torch.Tensor,
@@ -122,15 +146,22 @@ class EBranchformerEncoderLayer(torch.nn.Module):
         # Fake new cnn cache here, and then change it in conv_module
         new_cnn_cache = torch.zeros((0, 0, 0), dtype=x.dtype, device=x.device)
         x2 = self.norm_mlp(x2)
-        x2, new_cnn_cache = self.cgmlp(x2, mask_pad, cnn_cache)
+        cgmlp_cache, merge_cache = self._split_cnn_cache(cnn_cache)
+        x2, new_cnn_cache = self.cgmlp(x2, mask_pad, cgmlp_cache)
         x2 = self.dropout(x2)
 
         # Merge two branches
         x_concat = torch.cat([x1, x2], dim=-1)
         x_tmp = x_concat.transpose(1, 2)
         if self.lorder > 0:
-            x_tmp = nn.functional.pad(x_tmp, (self.lorder, 0), "constant", 0.0)
+            if merge_cache.size(2) == 0:  # cache_t == 0
+                x_tmp = nn.functional.pad(x_tmp, (self.lorder, 0), "constant",
+                                          0.0)
+            else:
+                x_tmp = torch.cat((merge_cache, x_tmp), dim=2)
             assert x_tmp.size(2) > self.lorder
+            new_cnn_cache = self._join_cnn_cache(new_cnn_cache,
+                                                 x_tmp[:, :, -self.lorder:])
         x_tmp = self.depthwise_conv_fusion(x_tmp)
         x_tmp = x_tmp.transpose(1, 2)
         x = x + stoch_layer_coeff * self.dropout(
@@ -168,15 +199,16 @@ class EBranchformerEncoderLayer(torch.nn.Module):
                 (#batch, 1，time), (0, 0, 0) means fake mask.
             att_cache (torch.Tensor): Cache tensor of the KEY & VALUE
                 (#batch=1, head, cache_t1, d_k * 2), head * d_k == size.
-            cnn_cache (torch.Tensor): Convolution cache in cgmlp layer
-                (#batch=1, size, cache_t2)
+            cnn_cache (torch.Tensor): Convolution cache in cgmlp layer and,
+                stacked along the channels, in the merge module
+                (#batch=1, cgmlp_linear_units // 2 + size * 2, cache_t2)
 
         Returns:
             torch.Tensor: Output tensor (#batch, time, size).
             torch.Tensor: Mask tensor (#batch, time, time.
             torch.Tensor: att_cache tensor,
                 (#batch=1, head, cache_t1 + time, d_k * 2).
-            torch.Tensor: cnn_cahce tensor (#batch, size, cache_t2).
+            torch.Tensor: cnn_cache tensor, with the same layout as cnn_cache.
         """
 
         stoch_layer_coeff = 1.0
