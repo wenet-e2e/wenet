@@ -37,9 +37,15 @@ AUDIO_FORMAT_SETS = set(["flac", "mp3", "m4a", "ogg", "opus", "wav", "wma"])
 class CollateFunc(object):
     """Collate function for AudioDataset"""
 
-    def __init__(self, feat_dim, resample_rate):
+    def __init__(self, feat_dim, resample_rate, fbank_conf=None):
         self.feat_dim = feat_dim
         self.resample_rate = resample_rate
+        fbank_conf = fbank_conf or {}
+        self.frame_options = {
+            key: fbank_conf[key]
+            for key in ('frame_length', 'frame_shift', 'window_type')
+            if key in fbank_conf
+        }
 
     def __call__(self, batch):
         worker_info = torch.utils.data.get_worker_info()
@@ -72,6 +78,7 @@ class CollateFunc(object):
                 dither=0.0,
                 energy_floor=0.0,
                 sample_frequency=resample_rate,
+                **self.frame_options,
             )
             mean_stat += torch.sum(mat, axis=0)
             var_stat += torch.sum(torch.square(mat), axis=0)
@@ -193,9 +200,8 @@ def main():
 
     with open(args.train_config, "r") as fin:
         configs = yaml.load(fin, Loader=yaml.FullLoader)
-    feat_dim = (
-        configs.get("dataset_conf", {}).get("fbank_conf", {}).get("num_mel_bins", 80)
-    )
+    fbank_conf = configs.get("dataset_conf", {}).get("fbank_conf", {})
+    feat_dim = fbank_conf.get("num_mel_bins", 80)
     resample_rate = (
         configs.get("dataset_conf", {}).get("resample_conf", {}).get("resample_rate", 0)
     )
@@ -204,7 +210,7 @@ def main():
             feat_dim, resample_rate
         )
     )
-    collate_func = CollateFunc(feat_dim, resample_rate)
+    collate_func = CollateFunc(feat_dim, resample_rate, fbank_conf)
     dataset = AudioIterableDataset(args.in_shard)
     batch_size = args.batch_size
 

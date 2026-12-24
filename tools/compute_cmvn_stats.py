@@ -20,9 +20,15 @@ class CollateFunc(object):
     ''' Collate function for AudioDataset
     '''
 
-    def __init__(self, feat_dim, resample_rate):
+    def __init__(self, feat_dim, resample_rate, fbank_conf=None):
         self.feat_dim = feat_dim
         self.resample_rate = resample_rate
+        fbank_conf = fbank_conf or {}
+        self.frame_options = {
+            key: fbank_conf[key]
+            for key in ('frame_length', 'frame_shift', 'window_type')
+            if key in fbank_conf
+        }
 
     def __call__(self, batch):
         mean_stat = torch.zeros(self.feat_dim)
@@ -56,7 +62,8 @@ class CollateFunc(object):
                               num_mel_bins=self.feat_dim,
                               dither=0.0,
                               energy_floor=0.0,
-                              sample_frequency=resample_rate)
+                              sample_frequency=resample_rate,
+                              **self.frame_options)
             mean_stat += torch.sum(mat, axis=0)
             var_stat += torch.sum(torch.square(mat), axis=0)
             number += mat.shape[0]
@@ -99,14 +106,15 @@ if __name__ == '__main__':
 
     with open(args.train_config, 'r') as fin:
         configs = yaml.load(fin, Loader=yaml.FullLoader)
-    feat_dim = configs['dataset_conf']['fbank_conf']['num_mel_bins']
+    fbank_conf = configs['dataset_conf']['fbank_conf']
+    feat_dim = fbank_conf['num_mel_bins']
     resample_rate = 0
     if 'resample_conf' in configs['dataset_conf']:
         resample_rate = configs['dataset_conf']['resample_conf'][
             'resample_rate']
         print('using resample and new sample rate is {}'.format(resample_rate))
 
-    collate_func = CollateFunc(feat_dim, resample_rate)
+    collate_func = CollateFunc(feat_dim, resample_rate, fbank_conf)
     dataset = AudioDataset(args.in_scp)
     batch_size = 20
     data_loader = DataLoader(dataset,
