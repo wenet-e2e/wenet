@@ -112,7 +112,7 @@ class ASRModel(torch.nn.Module):
             assert self.ctc_weight != 0
             assert ctc_probs is not None
             encoder_out, encoder_mask = self.filter_blank_embedding(
-                ctc_probs, encoder_out)
+                ctc_probs, encoder_out, encoder_out_lens)
         if self.ctc_weight != 1.0:
             loss_att, acc_att = self._calc_att_loss(
                 encoder_out, encoder_mask, text, text_lengths, {
@@ -151,16 +151,14 @@ class ASRModel(torch.nn.Module):
         return loss_ctc, ctc_probs
 
     def filter_blank_embedding(
-            self, ctc_probs: torch.Tensor,
-            encoder_out: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+            self, ctc_probs: torch.Tensor, encoder_out: torch.Tensor,
+            encoder_lens: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         batch_size = encoder_out.size(0)
-        maxlen = encoder_out.size(1)
         top1_index = torch.argmax(ctc_probs, dim=2)
         indices = []
         for j in range(batch_size):
             indices.append(
-                torch.tensor(
-                    [i for i in range(maxlen) if top1_index[j][i] != 0]))
+                torch.nonzero(top1_index[j, :encoder_lens[j]]).squeeze(1))
 
         select_encoder_out = [
             torch.index_select(encoder_out[i, :, :], 0,
@@ -335,8 +333,9 @@ class ASRModel(torch.nn.Module):
                     ctc_probs, encoder_lens, beam_size, context_graph,
                     blank_id)
             if self.apply_non_blank_embedding:
-                encoder_out, _ = self.filter_blank_embedding(
-                    ctc_probs, encoder_out)
+                encoder_out, encoder_mask = self.filter_blank_embedding(
+                    ctc_probs, encoder_out, encoder_lens)
+                encoder_lens = encoder_mask.squeeze(1).sum(1)
             results['attention_rescoring'] = attention_rescoring(
                 self, ctc_prefix_result, encoder_out, encoder_lens, ctc_weight,
                 reverse_weight, infos)
