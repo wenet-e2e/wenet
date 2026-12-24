@@ -1,9 +1,10 @@
 import json
 
 import numpy as np
+import pytest
 import soundfile as sf
 
-from tools.analyze_dataset import analyze
+from tools.analyze_dataset import analyze, read_wav_and_text
 
 
 def test_shard_silence_uses_native_sample_rate(tmp_path):
@@ -46,3 +47,27 @@ def test_analyze_raw_segment(tmp_path):
     assert rec["dur"] == 2
     assert rec["leading_sil"] > 0
     assert rec["trailing_sil"] > 0
+
+
+def test_analyze_joins_wav_and_text_by_key(tmp_path):
+    scp = tmp_path / "wav.scp"
+    text = tmp_path / "text"
+    scp.write_text("b\tdev set/b  1.wav\na a.wav\n", encoding="utf-8")
+    text.write_text("a first line\nb second line\n", encoding="utf-8")
+    assert list(read_wav_and_text(scp, text)) == [
+        dict(key="b", wav="dev set/b  1.wav", txt="second line"),
+        dict(key="a", wav="a.wav", txt="first line")
+    ]
+
+
+def test_analyze_rejects_unpaired_ids(tmp_path):
+    scp = tmp_path / "wav.scp"
+    text = tmp_path / "text"
+    for wav_extra, text_extra in (("b b.wav\n", ""), ("", "b missing\n")):
+        scp.write_text("a a.wav\n" + wav_extra, encoding="utf-8")
+        text.write_text("a first\n" + text_extra, encoding="utf-8")
+        with pytest.raises(ValueError, match="b"):
+            list(read_wav_and_text(scp, text))
+    scp.write_text("b x.wav\nb y.wav\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate utterance b"):
+        list(read_wav_and_text(scp, text))
