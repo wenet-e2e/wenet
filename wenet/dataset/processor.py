@@ -86,7 +86,7 @@ def parse_url(elem):
             stream = open(url, 'rb')
         elif pr.scheme == 'file':
             stream = open(url2pathname(pr.path), 'rb')
-            # network file, such as HTTP(HDFS/OSS/S3)/HTTPS/SCP
+        # network file, such as HTTP(HDFS/OSS/S3)/HTTPS/SCP
         else:
             # Pass the url as one argv item: through a shell, the '&' of a
             # presigned url starts a background job and truncates the url
