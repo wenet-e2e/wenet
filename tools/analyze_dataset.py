@@ -86,10 +86,8 @@ def analyze(datas, output_file, thread_id):
             data['speed'] = data['txt_length'] / data['dur']
             # Trim the beginning and ending silence
             _, index = librosa.effects.trim(y, top_db=30)
-            data['leading_sil'] = librosa.get_duration(
-                y=y[:index[0]], sr=16000) * 1000 if index[0] > 0 else 0
-            data['trailing_sil'] = librosa.get_duration(
-                y=y[index[1]:], sr=16000) * 1000 if index[1] < len(y) else 0
+            data['leading_sil'] = 1000 * int(index[0]) / sample_rate
+            data['trailing_sil'] = 1000 * (len(y) - int(index[1])) / sample_rate
             data_str = json.dumps(data, ensure_ascii=False)
             f.write("{}\n".format(data_str))
             if thread_id == 0 and i % 100 == 0:
