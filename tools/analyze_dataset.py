@@ -141,6 +141,27 @@ def read_tar(file):
             ex, file))
 
 
+def read_wav_and_text(wav_scp, text):
+    """Match by utterance ID, preserving wav.scp order and spaces in paths."""
+    def read_table(path):
+        table = {}
+        for line in read_lists(path):
+            key, value = line.split(maxsplit=1)
+            if key in table:
+                raise ValueError(f"Duplicate utterance {key} in {path}")
+            table[key] = value
+        return table
+
+    wavs = read_table(wav_scp)
+    texts = read_table(text)
+    if wavs.keys() != texts.keys():
+        key = min(wavs.keys() ^ texts.keys())
+        missing = text if key in wavs else wav_scp
+        raise ValueError(f"Missing utterance {key} in {missing}")
+    for key, wav in wavs.items():
+        yield dict(key=key, wav=wav, txt=texts[key])
+
+
 def main():
     start_time = time.time()
     args = get_args()
@@ -170,25 +191,8 @@ def main():
     elif args.data_type == "wav_scp":
         assert args.wav_scp is not None
         assert args.text is not None
-        wavs, texts = {}, {}
-        # wavs
-        for line in read_lists(args.wav_scp):
-            line = line.strip().split()
-            wavs[line[0]] = line[1]
-        # texts
-        for line in read_lists(args.text):
-            line = line.strip().split(maxsplit=1)
-            texts[line[0]] = line[1]
-        sorted(wavs)
-        sorted(texts)
-        # partition
-        for i, (key1, key2) in enumerate(zip(wavs, texts)):
-            assert key1 == key2
-            datas[i % args.num_thread].append({
-                'key': key1,
-                "wav": wavs[key1],
-                "txt": texts[key1]
-            })
+        for i, data in enumerate(read_wav_and_text(args.wav_scp, args.text)):
+            datas[i % args.num_thread].append(data)
 
     logging.info("Stage-2: Start Analyze")
     # threads
