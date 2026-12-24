@@ -60,14 +60,10 @@ if __name__ == '__main__':
                 feature_shape = items[2]
                 feat_len = float(feature_shape.split(':')[1].split(',')[0])
                 token_len = float(token_shape.split(':')[1].split(',')[0])
-                condition = [
-                    feat_len > min_input_len,
-                    feat_len < max_input_len,
-                    token_len > min_output_len,
-                    token_len < max_output_len,
-                    token_len / feat_len > min_output_input_ratio,
-                    token_len / feat_len < max_output_input_ratio,
-                ]
-                if all(condition):
-                    fout.write('{}\n'.format(l))
+                if feat_len == 0:
                     continue
+                ratio = token_len / feat_len
+                if (min_input_len < feat_len < max_input_len
+                        and min_output_len < token_len < max_output_len
+                        and min_output_input_ratio < ratio < max_output_input_ratio):
+                    fout.write('{}\n'.format(l))
