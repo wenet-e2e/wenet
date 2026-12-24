@@ -68,7 +68,8 @@ def get_frames_timestamp(alignment,
         while end < len(alignment) and alignment[end] == blank_id:
             end += 1
         if end == len(alignment):
-            timestamp[-1] += alignment[start:]
+            if timestamp:
+                timestamp[-1] += alignment[start:]
             break
         end += 1
         while end < len(alignment) and alignment[end - 1] == alignment[end]:

@@ -9,11 +9,18 @@ import torch
 import yaml
 
 from wenet.dataset import processor
+from wenet.utils.ctc_utils import insert_blank
 from wenet.utils.init_model import init_model
 
 KEYS = [f"utt{i}" for i in range(8)]
 TEXT = "abcdefgh"
 WAV = "test/resources/aishell-BAC009S0724W0121.wav"
+
+
+def test_insert_blank_empty_target():
+    path = insert_blank([], blank_id=3)
+    assert path.tolist() == [3]
+    assert path.dtype.kind == "i"
 
 
 def run_alignment(workdir, feats_type, blank_id):
@@ -26,7 +33,7 @@ def run_alignment(workdir, feats_type, blank_id):
         json.dumps({
             "key": key,
             "wav": WAV,
-            "txt": TEXT
+            "txt": "" if key == KEYS[1] else TEXT
         }) + "\n" for key in KEYS))
     feats_conf = {"num_mel_bins": 80}
     if feats_type == "fbank":
@@ -121,6 +128,10 @@ def test_alignment(tmp_path, monkeypatch, feats_type, blank_id):
                               f"{(position + length) * 0.04:.2f} {units[token]}")
             position += length
         # Merging repeats and dropping blanks gives the target ids again.
-        assert tokens == [units.index(char) for char in TEXT]
+        if key == KEYS[1]:
+            assert frames and all(t == blank_id for t in frames)
+            assert not tokens
+        else:
+            assert tokens == [units.index(char) for char in TEXT]
         assert (tmp_path / f"{key}.lab").read_text().splitlines() == labels
         assert (tmp_path / f"{key}.TextGrid").exists()
