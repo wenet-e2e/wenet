@@ -18,9 +18,9 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+from urllib.parse import urlencode
 from urllib.request import urlretrieve
 
-import requests
 import tqdm
 
 
@@ -43,17 +43,22 @@ def download(url: str, dest: str, only_child=True):
         return update_to
 
     # *.tar.gz
-    name = url.split('?')[0].split('/')[-1]
+    # ModelScope file URLs end with /repo; use a fixed archive name.
+    name = "model.tar.gz"
     tar_path = os.path.join(dest, name)
     with tqdm.tqdm(unit='B',
                    unit_scale=True,
                    unit_divisor=1024,
                    miniters=1,
                    desc=(name)) as t:
-        urlretrieve(url,
-                    filename=tar_path,
-                    reporthook=progress_hook(t),
-                    data=None)
+        try:
+            urlretrieve(url,
+                        filename=tar_path,
+                        reporthook=progress_hook(t),
+                        data=None)
+        except OSError as e:
+            raise RuntimeError(
+                f"Failed to download model archive from {url}") from e
         t.total = t.n
 
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -113,11 +118,14 @@ class Hub(object):
                 "train.yaml"]).issubset(set(os.listdir(model_dir))):
             return model_dir
         # If not exist, download
-        response = requests.get(
-            "https://modelscope.cn/api/v1/datasets/wenet/wenet_pretrained_models/oss/tree"  # noqa
+        params = urlencode({
+            "Revision": "master",
+            "FilePath": model,
+        })
+        model_url = (
+            "https://modelscope.cn/api/v1/datasets/"
+            "wenet/wenet_pretrained_models/repo?"
+            f"{params}"
         )
-        model_info = next(data for data in response.json()["Data"]
-                          if data["Key"] == model)
-        model_url = model_info['Url']
         download(model_url, model_dir, only_child=True)
         return model_dir
