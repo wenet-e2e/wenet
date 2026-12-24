@@ -193,11 +193,14 @@ def ctc_prefix_beam_search(
                                                  prefix_score.ns + prob)
                         if next_score1.v_ns < prefix_score.v_ns + prob:
                             next_score1.v_ns = prefix_score.v_ns + prob
-                            if next_score1.cur_token_prob < prob:
+                            next_score1.times_ns = prefix_score.times_ns.copy()
+                            # the token keeps the time of its best frame
+                            if prefix_score.cur_token_prob < prob:
                                 next_score1.cur_token_prob = prob
-                                next_score1.times_ns = prefix_score.times_ns.copy(
-                                )
                                 next_score1.times_ns[-1] = t
+                            else:
+                                next_score1.cur_token_prob = \
+                                    prefix_score.cur_token_prob
                         if context_graph and not next_score1.has_context:
                             next_score1.copy_context(prefix_score)
                             next_score1.has_context = True

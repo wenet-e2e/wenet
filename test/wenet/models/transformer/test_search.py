@@ -145,6 +145,27 @@ def test_ctc_prefix_search_respects_frame_count(num_frames):
     assert second.times == [0]
 
 
+@pytest.mark.parametrize('frames, expected', [
+    ([{'北': 0.9}, {'北': 0.6}, {}, {'京': 0.9}], [0, 3]),
+    ([{}, {'北': 0.6}, {'北': 0.9}, {'北': 0.55}, {}, {'京': 0.9}], [2, 5]),
+    ([{'北': 0.6}, {'北': 0.7}, {'北': 0.9}, {'京': 0.9}], [2, 3]),
+])
+def test_ctc_prefix_search_times_a_repeated_token_at_its_peak(
+        frames, expected):
+    probs = torch.full((1, len(frames), VOCAB_SIZE), 1e-6)
+    for t, frame in enumerate(frames):
+        for ch, prob in frame.items():
+            probs[0, t, SYMBOL_TABLE[ch]] = prob
+        probs[0, t, 0] = 1 - sum(frame.values())
+
+    result = ctc_prefix_beam_search(probs.log(),
+                                    torch.tensor([len(frames)]),
+                                    beam_size=5)[0]
+
+    assert list(result.tokens) == tokens('北京')
+    assert result.times == expected
+
+
 @torch.no_grad()
 def test_attention_beam_search_keeps_allocator_cache(monkeypatch):
     empty_cache = Mock()
