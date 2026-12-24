@@ -12,13 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import os
 import argparse
 import glob
+import os
+import re
 import sys
 
-import yaml
 import torch
+import yaml
 
 
 def get_args():
@@ -97,7 +98,12 @@ def main():
             for score in sorted_val_scores[:args.num]
         ]
     else:
-        path_list = glob.glob('{}/[!init]*.pt'.format(args.src_path))
+        # Only the saved checkpoints, not init.pt, final.pt (a link to the last
+        # epoch) or an average written earlier
+        path_list = [
+            f for f in glob.glob('{}/*.pt'.format(args.src_path))
+            if re.fullmatch(r'((epoch|step)_)?\d+\.pt', os.path.basename(f))
+        ]
         path_list = sorted(path_list, key=os.path.getmtime)
         path_list = path_list[-args.num:]
     print(path_list)
