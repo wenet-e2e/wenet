@@ -18,14 +18,40 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+from urllib.parse import urlencode
 from urllib.request import urlretrieve
 
-import requests
 import tqdm
 
 
-def download(url: str, dest: str, only_child=True):
-    """ download from url to dest
+def _is_archive_metadata(name):
+    return name.startswith("._") or name in (".DS_Store", "__MACOSX")
+
+
+def _get_payload_dir(extract_dir):
+    entries = [
+        entry for entry in os.listdir(extract_dir)
+        if not _is_archive_metadata(entry)
+    ]
+    if len(entries) == 1:
+        only_entry = os.path.join(extract_dir, entries[0])
+        if os.path.isdir(only_entry):
+            return only_entry
+    return extract_dir
+
+
+def _missing_files(directory, required_files):
+    return [
+        filename for filename in required_files
+        if not os.path.isfile(os.path.join(directory, filename))
+    ]
+
+
+def download(url: str,
+             dest: str,
+             only_child=True,
+             required_files=()):
+    """Download a model archive from url and extract it into dest.
     """
     assert os.path.exists(dest)
     print('Downloading {} to {}'.format(url, dest))
@@ -42,41 +68,53 @@ def download(url: str, dest: str, only_child=True):
 
         return update_to
 
-    # *.tar.gz
-    name = url.split('?')[0].split('/')[-1]
-    tar_path = os.path.join(dest, name)
-    with tqdm.tqdm(unit='B',
-                   unit_scale=True,
-                   unit_divisor=1024,
-                   miniters=1,
-                   desc=(name)) as t:
-        urlretrieve(url,
-                    filename=tar_path,
-                    reporthook=progress_hook(t),
-                    data=None)
-        t.total = t.n
+    # Keep the temporary files on the same filesystem as dest.
+    with tempfile.TemporaryDirectory(dir=dest) as temp_dir:
+        tar_path = os.path.join(temp_dir, "model.tar.gz")
+        extract_dir = os.path.join(temp_dir, "extracted")
+        os.makedirs(extract_dir)
 
-    with tempfile.TemporaryDirectory() as temp_dir:
+        with tqdm.tqdm(unit='B',
+                       unit_scale=True,
+                       unit_divisor=1024,
+                       miniters=1,
+                       desc="model.tar.gz") as t:
+            try:
+                urlretrieve(url,
+                            filename=tar_path,
+                            reporthook=progress_hook(t),
+                            data=None)
+            except OSError as e:
+                raise RuntimeError(
+                    f"Failed to download model archive from {url}") from e
+            t.total = t.n
+
         try:
             with tarfile.open(tar_path, 'r') as tar:
-                tar.extractall(path=temp_dir)
-            contents = os.listdir(temp_dir)
-            extracted_dir = os.path.join(temp_dir, contents[0])
-            for item in os.listdir(extracted_dir):
-                source_item = os.path.join(extracted_dir, item)
-                dest_item = os.path.join(dest, item)
-                if os.path.exists(dest_item):
-                    if os.path.isdir(dest_item):
-                        shutil.rmtree(dest_item)
-                    else:
-                        os.remove(dest_item)
-                shutil.move(source_item, dest)
-                print(f"Extract {source_item} to {dest}")
+                tar.extractall(path=extract_dir)
+        except (tarfile.TarError, OSError, EOFError) as e:
+            raise RuntimeError(
+                f"Failed to extract model archive from {url}") from e
 
-        except tarfile.TarError as e:
-            print(f"Error during tar file extraction: {e}")
-        except OSError as e:
-            print(f"Error during file operation: {e}")
+        payload_dir = _get_payload_dir(extract_dir)
+        missing = _missing_files(payload_dir, required_files)
+        if missing:
+            raise RuntimeError(
+                f"Model archive from {url} is missing required files: "
+                f"{', '.join(missing)}")
+
+        for item in os.listdir(payload_dir):
+            if _is_archive_metadata(item):
+                continue
+            source_item = os.path.join(payload_dir, item)
+            dest_item = os.path.join(dest, item)
+            if os.path.exists(dest_item):
+                if os.path.isdir(dest_item):
+                    shutil.rmtree(dest_item)
+                else:
+                    os.remove(dest_item)
+            shutil.move(source_item, dest)
+            print(f"Extract {source_item} to {dest}")
 
 
 class Hub(object):
@@ -105,19 +143,28 @@ class Hub(object):
         if model_name not in Hub.assets.keys():
             print('ERROR: Unsupported model {} !!!'.format(model_name))
             sys.exit(1)
+        required_files = (
+            ("final.zip", "units.txt")
+            if model_name == "punc" else ("final.pt", "train.yaml")
+        )
         model = Hub.assets[model_name]
         model_dir = os.path.join(Path.home(), ".wenet", model_name)
         if not os.path.exists(model_dir):
             os.makedirs(model_dir)
-        if set(["final.pt",
-                "train.yaml"]).issubset(set(os.listdir(model_dir))):
+        if not _missing_files(model_dir, required_files):
             return model_dir
         # If not exist, download
-        response = requests.get(
-            "https://modelscope.cn/api/v1/datasets/wenet/wenet_pretrained_models/oss/tree"  # noqa
+        params = urlencode({
+            "Revision": "master",
+            "FilePath": model,
+        })
+        model_url = (
+            "https://modelscope.cn/api/v1/datasets/"
+            "wenet/wenet_pretrained_models/repo?"
+            f"{params}"
         )
-        model_info = next(data for data in response.json()["Data"]
-                          if data["Key"] == model)
-        model_url = model_info['Url']
-        download(model_url, model_dir, only_child=True)
+        download(model_url,
+                 model_dir,
+                 only_child=True,
+                 required_files=required_files)
         return model_dir
