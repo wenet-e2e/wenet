@@ -113,6 +113,8 @@ if __name__ == '__main__':
                 waveform, sample_rate = load_audio(
                     wav_path, frame_offset, num_frames)
 
+            # Kaldi features are computed on the 16-bit sample range.
+            waveform = waveform * (1 << 15)
             mat = kaldi.fbank(waveform,
                               num_mel_bins=args.num_mel_bins,
                               frame_length=args.frame_length,
