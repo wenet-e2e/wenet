@@ -143,8 +143,6 @@ fi
   tools/filter_scp.pl $destdir/utt2spk <$srcdir/utt2num_frames >$destdir/utt2num_frames
 [ -f $srcdir/utt2uniq ] &&
   tools/filter_scp.pl $destdir/utt2spk <$srcdir/utt2uniq >$destdir/utt2uniq
-[ -f $srcdir/wav.scp ] &&
-  tools/filter_scp.pl $destdir/utt2spk <$srcdir/wav.scp >$destdir/wav.scp
 [ -f $srcdir/utt2warp ] &&
   tools/filter_scp.pl $destdir/utt2spk <$srcdir/utt2warp >$destdir/utt2warp
 [ -f $srcdir/text ] &&
@@ -163,10 +161,16 @@ if [ -f $srcdir/segments ]; then
   tools/filter_scp.pl $destdir/utt2spk <$srcdir/segments >$destdir/segments
   # Recording-ids are in segments.
   awk '{print $2}' $destdir/segments | sort | uniq >$destdir/reco
-  # The next line overrides the command above for wav.scp, which would be incorrect.
-  #[ -f $srcdir/wav.scp ] &&
-  #  tools/filter_scp.pl $destdir/reco <$srcdir/wav.scp >$destdir/wav.scp
+  if [ -f $srcdir/wav.scp ]; then
+    tools/filter_scp.pl $destdir/reco <$srcdir/wav.scp >$destdir/wav.scp || exit 1
+    # HKUST keeps segments even when wav.scp lists pre-cut utterances.
+    if [ ! -s $destdir/wav.scp ]; then
+      tools/filter_scp.pl $destdir/utt2spk <$srcdir/wav.scp >$destdir/wav.scp || exit 1
+    fi
+  fi
 else
+  [ -f $srcdir/wav.scp ] &&
+    tools/filter_scp.pl $destdir/utt2spk <$srcdir/wav.scp >$destdir/wav.scp
   # No segments; recording-ids are in wav.scp.
   awk '{print $1}' $destdir/wav.scp | sort | uniq >$destdir/reco
 fi
