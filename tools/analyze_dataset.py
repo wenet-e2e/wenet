@@ -97,7 +97,7 @@ def analyze(datas, output_file, thread_id):
 
 def read_tar(file):
     try:
-        with tarfile.open(fileobj=open(file, "rb"), mode="r|*") as stream:
+        with tarfile.open(file, mode="r|*") as stream:
             prev_prefix = None
             data = {}
             valid = True
@@ -131,7 +131,7 @@ def read_tar(file):
                             ex, name))
                 prev_prefix = prefix
             # The last data in tar
-            if prev_prefix is not None:
+            if prev_prefix is not None and valid:
                 data['key'] = prev_prefix
                 yield data
     except Exception as ex:
@@ -193,14 +193,13 @@ def main():
             datas[i % args.num_thread].append(data)
 
     logging.info("Stage-2: Start Analyze")
-    # threads
-    pool = multiprocessing.Pool(processes=args.num_thread)
+    jobs = []
     for i in range(args.num_thread):
         output_file = os.path.join(args.output_dir, "partition",
                                    "part-{}".format(i))
-        pool.apply_async(analyze, (datas[i], output_file, i))
-    pool.close()
-    pool.join()
+        jobs.append((datas[i], output_file, i))
+    with multiprocessing.Pool(processes=args.num_thread) as pool:
+        pool.starmap(analyze, jobs)
 
     logging.info("Stage-3: Sort and Write Result")
     datas = []
