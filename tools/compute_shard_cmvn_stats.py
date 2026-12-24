@@ -15,6 +15,7 @@
 # limitations under the License.
 
 import argparse
+import io
 import json
 import logging
 import sys
@@ -120,7 +121,10 @@ class AudioIterableDataset(IterableDataset):
         stream = None
         results = []
         try:
-            stream = tarfile.open(fileobj=sample["stream"], mode="r:*")
+            # Downloader stdout cannot rewind during tar format detection.
+            streaming = "process" in sample
+            mode = "r|*" if streaming else "r:*"
+            stream = tarfile.open(fileobj=sample["stream"], mode=mode)
             prev_prefix = None
             example = {}
             valid = True
@@ -138,7 +142,8 @@ class AudioIterableDataset(IterableDataset):
                 with stream.extractfile(tarinfo) as file_obj:
                     try:
                         if postfix in AUDIO_FORMAT_SETS:
-                            waveform, sample_rate = load_audio(file_obj)
+                            audio = io.BytesIO(file_obj.read()) if streaming else file_obj
+                            waveform, sample_rate = load_audio(audio)
                             example["wav"] = waveform
                             example["sample_rate"] = sample_rate
                     except Exception as ex:

@@ -13,16 +13,16 @@
 # limitations under the License.
 
 import collections
-from collections.abc import Callable
 import copy
+import logging
 import sys
 import tarfile
-import logging
+from collections.abc import Callable
 from typing import List, Optional
+
 import numpy as np
 import torch
-from torch.utils.data import IterDataPipe, functional_datapipe
-from torch.utils.data import datapipes
+from torch.utils.data import IterDataPipe, datapipes, functional_datapipe
 from torch.utils.data.datapipes.iter import Mapper
 from torch.utils.data.datapipes.iter.sharding import (
     SHARDING_PRIORITIES, ShardingFilterIterDataPipe)
@@ -379,8 +379,10 @@ class TarsDataPipe(IterDataPipe):
             assert 'line' in sample
             assert 'stream' in sample
             try:
+                # Keep random access for local files, but never rewind a pipe.
+                mode = "r|*" if 'process' in sample else "r:*"
                 with tarfile.open(fileobj=sample['stream'],
-                                  mode="r:*") as stream:
+                                  mode=mode) as stream:
                     prev_prefix = None
                     example = {
                         'file_name': sample['file_name'],
