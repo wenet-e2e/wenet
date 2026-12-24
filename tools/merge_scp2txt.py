@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # encoding: utf-8
 
-from __future__ import print_function
-from __future__ import unicode_literals
+from __future__ import print_function, unicode_literals
 
 import argparse
 import codecs
-from distutils.util import strtobool
-from io import open
 import logging
 import sys
+from contextlib import ExitStack
+from distutils.util import strtobool
+from io import open
+from itertools import zip_longest
 
 PY2 = sys.version_info[0] == 2
 sys.stdin = codecs.getreader('utf-8')(sys.stdin if PY2 else sys.stdin.buffer)
@@ -118,28 +119,27 @@ if __name__ == '__main__':
         outputs['tokenid'], outputs['shape']
     ]
     fields = ['feat', 'feat_shape', 'text', 'token', 'tokenid', 'token_shape']
-    fids = [open(f, 'r', encoding='utf-8') for f in files]
-
-    if args.out is None:
+    with ExitStack() as stack:
+        fids = [
+            stack.enter_context(open(f, 'r', encoding='utf-8')) for f in files
+        ]
         out = sys.stdout
-    else:
-        out = open(args.out, 'w', encoding='utf-8')
-    done = False
-    while not done:
-        for i, fid in enumerate(fids):
-            line = fid.readline()
-            if line == '':
-                done = True
-                break
-            arr = line.strip().split()
-            content = ' '.join(arr[1:])
-            if i == 0:
-                out.write('utt:{}'.format(arr[0]))
-            out.write('\t')
-            out.write('{}:{}'.format(fields[i], content))
-        out.write('\n')
+        if args.out is not None:
+            out = stack.enter_context(open(args.out, 'w', encoding='utf-8'))
 
-    for f in fids:
-        f.close()
-    if args.out is not None:
-        out.close()
+        for number, lines in enumerate(zip_longest(*fids), 1):
+            key = None
+            row = []
+            for field, path, line in zip(fields, files, lines):
+                parts = line.split() if line is not None else []
+                if not parts:
+                    parser.error('{}: missing utterance at line {}'.format(
+                        path, number))
+                if key is None:
+                    key = parts[0]
+                    row.append('utt:{}'.format(key))
+                elif parts[0] != key:
+                    parser.error('{}: expected {} at line {}, got {}'.format(
+                        path, key, number, parts[0]))
+                row.append('{}:{}'.format(field, ' '.join(parts[1:])))
+            out.write('\t'.join(row) + '\n')
