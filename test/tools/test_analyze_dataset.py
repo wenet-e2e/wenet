@@ -1,10 +1,41 @@
+import io
 import json
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
 
 import numpy as np
 import pytest
 import soundfile as sf
 
-from tools.analyze_dataset import analyze, read_wav_and_text
+from tools.analyze_dataset import analyze, read_tar, read_wav_and_text
+
+
+def test_invalid_last_shard_entry(tmp_path):
+    shard = tmp_path / "part.tar"
+    audio = io.BytesIO()
+    sf.write(audio, np.zeros(1600), 16000, format="WAV")
+    with tarfile.open(shard, "w") as archive:
+        for key, text in [("first", b"ok"), ("last", b"\xff")]:
+            for ext, data in [(".wav", audio.getvalue()), (".txt", text)]:
+                entry = tarfile.TarInfo(key + ext)
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+    assert [row["key"] for row in read_tar(shard)] == ["first"]
+
+
+def test_analysis_propagates_worker_error(tmp_path):
+    data = tmp_path / "data.list"
+    data.write_text(json.dumps({"key": "no_audio", "txt": "test"}) + "\n")
+    script = Path(__file__).resolve().parents[2] / "tools/analyze_dataset.py"
+    result = subprocess.run([
+        sys.executable, str(script), "--data_type", "raw", "--data_list",
+        str(data), "--num_thread", "1", "--output_dir", str(tmp_path)
+    ], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "KeyError: 'wav'" in result.stderr
+    assert not (tmp_path / "analyze_result").exists()
 
 
 def test_shard_silence_uses_native_sample_rate(tmp_path):
