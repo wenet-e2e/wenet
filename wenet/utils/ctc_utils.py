@@ -95,6 +95,8 @@ def gen_timestamps_from_peak(
 
 def insert_blank(label, blank_id=0):
     """Insert blank token between every two label token."""
+    if len(label) == 0:
+        return np.array([blank_id], dtype=np.int64)
     label = np.expand_dims(label, 1)
     blanks = np.zeros((label.shape[0], 1), dtype=np.int64) + blank_id
     label = np.concatenate([blanks, label], axis=1)
@@ -113,6 +115,12 @@ def force_align(ctc_probs: torch.Tensor, y: torch.Tensor, blank_id=0) -> list:
     Returns:
         torch.Tensor: alignment result
     """
+    if y.numel() == 0:
+        # The only path that collapses to an empty transcript is all blanks.
+        return torch.full((ctc_probs.size(0), ),
+                          blank_id,
+                          dtype=y.dtype,
+                          device="cpu")
     ctc_probs = ctc_probs[None].cpu()
     y = y[None].cpu()
     alignments, _ = F.forced_align(ctc_probs, y, blank=blank_id)
