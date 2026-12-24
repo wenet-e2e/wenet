@@ -19,6 +19,7 @@ import logging
 import random
 from subprocess import PIPE, Popen
 from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import librosa
 import soxr
@@ -81,8 +82,10 @@ def parse_url(elem):
     try:
         pr = urlparse(url)
         # urlparse treats a Windows drive letter as a URL scheme.
-        if os.path.isabs(url) or pr.scheme in ('', 'file'):
+        if os.path.isabs(url) or pr.scheme == '':
             stream = open(url, 'rb')
+        elif pr.scheme == 'file':
+            stream = open(url2pathname(pr.path), 'rb')
             # network file, such as HTTP(HDFS/OSS/S3)/HTTPS/SCP
         else:
             # Pass the url as one argv item: through a shell, the '&' of a
