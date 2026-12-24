@@ -5,7 +5,8 @@
 # This source code is licensed under the license found in the
 # https://github.com/pytorch/fairseq/blob/master/LICENSE
 
-from __future__ import absolute_import, division, print_function, unicode_literals
+from __future__ import (absolute_import, division, print_function,
+                        unicode_literals)
 
 import argparse
 import sys
@@ -34,7 +35,7 @@ def main():
     elif args.input_format == "id":
 
         def decode(l):
-            return "".join(sp.DecodeIds(l))
+            return sp.DecodeIds(list(map(tok2int, l)))
     else:
         raise NotImplementedError
 
