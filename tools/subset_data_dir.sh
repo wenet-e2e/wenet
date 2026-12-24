@@ -101,10 +101,11 @@ elif [[ $utt_list ]]; then
   tools/filter_scp.pl "$utt_list" $srcdir/utt2spk > $destdir/utt2spk || exit 1;
   tools/utt2spk_to_spk2utt.pl < $destdir/utt2spk > $destdir/spk2utt || exit 1;
 elif $speakers; then
-  tools/shuffle_list.pl < $srcdir/spk2utt |
+  set -o pipefail
+  perl -MList::Util=shuffle -e 'print shuffle <STDIN>' < $srcdir/spk2utt |
     awk -v numutt=$numutt '{ if (tot < numutt){ print; } tot += (NF-1); }' |
-    sort > $destdir/spk2utt
-  tools/spk2utt_to_utt2spk.pl < $destdir/spk2utt > $destdir/utt2spk
+    sort > $destdir/spk2utt || exit 1
+  tools/spk2utt_to_utt2spk.pl < $destdir/spk2utt > $destdir/utt2spk || exit 1
 elif $perspk; then
   awk '{ n='$numutt'; printf("%s ",$1);
          skip=1; while(n*(skip+1) <= NF-1) { skip++; }
