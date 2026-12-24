@@ -1,4 +1,5 @@
 import pytest
+
 from wenet.text.char_tokenizer import CharTokenizer
 
 
@@ -139,3 +140,13 @@ def test_consistency(char_tokenizer):
     assert text == char_tokenizer.tokens2text(char_tokenizer.text2tokens(text))
     assert text == char_tokenizer.detokenize(
         char_tokenizer.tokenize(text)[1])[0]
+
+
+def test_split_with_space_ignores_repeated_spaces():
+    symbol_table = {"<unk>": 0, "HELLO": 1, "WORLD": 2, "{NOISE}": 3}
+    tokenizer = CharTokenizer(symbol_table, ["{NOISE}"], split_with_space=True)
+
+    tokens, label = tokenizer.tokenize("hello  world {noise}  hello\tworld")
+
+    assert tokens == ["HELLO", "WORLD", "{NOISE}", "HELLO", "WORLD"]
+    assert label == [1, 2, 3, 1, 2]
