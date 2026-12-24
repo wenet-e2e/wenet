@@ -2,6 +2,9 @@ import io
 import subprocess
 import sys
 import tarfile
+from pathlib import Path
+
+import pytest
 
 
 def test_extract_text_with_spawn(tmp_path):
@@ -30,3 +33,41 @@ def test_extract_text_with_spawn(tmp_path):
         check=True,
     )
     assert output.read_text() == "utt hello\n"
+
+
+@pytest.mark.parametrize("mode", ["text", "duration", "audio", "cmvn", "dataset"])
+def test_read_shard_from_pipe(mode):
+    from tools import compute_shard_cmvn_stats, extract_shard_data
+    from wenet.dataset.datapipes import TarsDataPipe
+
+    shard = Path(__file__).parents[1] / "resources/dataset/shards/shards_000000000.tar"
+    # Like the downloader, provide a non-seekable stdout without using the network.
+    command = [
+        sys.executable,
+        "-c",
+        "import sys; sys.stdout.buffer.write(open(sys.argv[1], 'rb').read())",
+        str(shard),
+    ]
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
+        sample = {"src": str(shard), "stream": process.stdout, "process": process}
+        if mode == "dataset":
+            sample.update(file_name="data.list", line=str(shard))
+            rows = list(TarsDataPipe([sample]))
+        else:
+            if mode == "cmvn":
+                dataset = compute_shard_cmvn_stats.AudioIterableDataset("")
+            else:
+                dataset = extract_shard_data.AudioIterableDataset("", mode)
+            rows = list(dataset.tar_file_and_group(sample))
+    assert process.returncode == 0
+    assert len(rows) == 2
+    for row in rows:
+        if mode == "dataset":
+            assert row["txt"] and row["wav"]
+        elif mode == "text":
+            assert row["txt"]
+        elif mode == "duration":
+            assert row["duration"] > 0
+        else:
+            assert row["wav"].numel() > 0
+            assert row["sample_rate"] > 0
