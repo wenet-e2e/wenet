@@ -246,7 +246,8 @@ def width(string):
 
 
 def default_cluster(word):
-    unicode_names = [unicodedata.name(char) for char in word]
+    # Some characters have no name, such as control and private use characters
+    unicode_names = [unicodedata.name(char, '') for char in word]
     for i in reversed(range(len(unicode_names))):
         if unicode_names[i].startswith('DIGIT'):  # 1
             unicode_names[i] = 'Number'  # 'DIGIT'

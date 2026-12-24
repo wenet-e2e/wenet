@@ -186,3 +186,16 @@ def test_cluster_case(script, token, cs, tmp_path):
     assert f"Lower -> {deleted}" in lines
     assert f"Upper -> {empty if cs else deleted}" in lines
     assert f"Both -> {deleted}" in lines
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_character_without_a_unicode_name(script, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    transcript = tmp_path / "text"
+    # A private use character and a zero byte
+    transcript.write_text("utt a \ue000 b\x00\n", encoding="utf-8")
+    output = subprocess.check_output(
+        [sys.executable, "-X", "utf8", str(path), str(transcript), str(transcript)],
+        encoding="utf-8",
+        timeout=10)
+    assert "Other -> 0.00 % N=2 C=2 S=0 D=0 I=0" in output
