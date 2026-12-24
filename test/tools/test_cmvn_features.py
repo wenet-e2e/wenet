@@ -13,6 +13,23 @@ from wenet.dataset.processor import compute_fbank
 from wenet.utils.audio_utils import load_audio
 
 
+@pytest.mark.parametrize("uri", [False, True])
+def test_local_shard_path(tmp_path, monkeypatch, uri):
+    from tools import compute_shard_cmvn_stats as cmvn
+
+    def unexpected_download(*args, **kwargs):
+        pytest.fail("downloader called for a local file")
+
+    monkeypatch.setattr(cmvn, "Popen", unexpected_download)
+    path = tmp_path / "local shard.tar"
+    path.write_bytes(b"local")
+    src = path.as_uri() if uri else str(path)
+    dataset = cmvn.AudioIterableDataset("")
+    sample, = dataset.url_opener([{"src": src}])
+    with sample["stream"] as stream:
+        assert stream.read() == b"local"
+
+
 @pytest.mark.parametrize("sharded", [False, True])
 def test_cmvn_matches_training_frames(tmp_path, monkeypatch, sharded):
     root = Path(__file__).resolve().parents[2]

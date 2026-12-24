@@ -18,10 +18,12 @@ import argparse
 import io
 import json
 import logging
+import os
 import sys
 import tarfile
 from subprocess import PIPE, Popen
 from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import torch
 import torchaudio
@@ -109,9 +111,11 @@ class AudioIterableDataset(IterableDataset):
             url = sample["src"]
             try:
                 pr = urlparse(url)
-                # local file
-                if pr.scheme == "" or pr.scheme == "file":
+                # urlparse treats a Windows drive letter as a URL scheme.
+                if os.path.isabs(url) or pr.scheme == "":
                     stream = open(url, "rb")
+                elif pr.scheme == "file":
+                    stream = open(url2pathname(pr.path), "rb")
                 # network file, such as HTTP(HDFS/OSS/S3)/HTTPS/SCP
                 else:
                     cmd = f"wget -q -O - {url}"

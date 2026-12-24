@@ -64,6 +64,17 @@ def test_cmvn_wav_paths(recording):
     assert AudioDataset(scp)[0] == ("rec", wav)
 
 
+@pytest.mark.parametrize("name", ["one,two.wav", "one,two,three.wav"])
+def test_cmvn_commas_in_path(recording, name):
+    _, wav = recording
+    path = Path(wav).rename(Path(wav).with_name(name))
+    collate = CollateFunc(feat_dim=80, resample_rate=0)
+    frames, _, _ = collate([("full", str(path))])
+    assert frames == 8
+    frames, _, _ = collate([("segment", f"{path},0.001,0.026")])
+    assert frames == 1
+
+
 def test_cmvn_segment_keeps_complete_frame(tmp_path):
     path = tmp_path / "audio.wav"
     with wave.open(str(path), "wb") as audio:

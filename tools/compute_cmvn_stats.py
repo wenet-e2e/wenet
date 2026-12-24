@@ -16,6 +16,18 @@ from wenet.utils.audio_utils import (audio_sample_rate, load_audio,
                                      time_to_sample)
 
 
+def _parse_wav_spec(value):
+    # Only a trailing pair of timestamps denotes a segment. The path itself
+    # may contain commas.
+    parts = value.rsplit(",", 2)
+    if len(parts) == 3:
+        try:
+            return parts[0], (float(parts[1]), float(parts[2]))
+        except ValueError:
+            pass
+    return value, None
+
+
 class CollateFunc(object):
     ''' Collate function for AudioDataset
     '''
@@ -35,16 +47,12 @@ class CollateFunc(object):
         var_stat = torch.zeros(self.feat_dim)
         number = 0
         for item in batch:
-            value = item[1].strip().split(",")
-            assert len(value) == 3 or len(value) == 1
-            wav_path = value[0]
+            wav_path, segment = _parse_wav_spec(item[1].strip())
             sample_rate = audio_sample_rate(wav_path)
             resample_rate = sample_rate
-            # len(value) == 3 means segmented wav.scp,
-            # len(value) == 1 means original wav.scp
-            if len(value) == 3:
-                start_frame = time_to_sample(float(value[1]), sample_rate)
-                end_frame = time_to_sample(float(value[2]), sample_rate)
+            if segment is not None:
+                start_frame = time_to_sample(segment[0], sample_rate)
+                end_frame = time_to_sample(segment[1], sample_rate)
                 waveform, sample_rate = load_audio(
                     wav_path,
                     num_frames=end_frame - start_frame,
