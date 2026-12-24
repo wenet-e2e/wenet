@@ -1,4 +1,5 @@
 import pytest
+
 from wenet.text.char_tokenizer import CharTokenizer
 
 
