@@ -284,6 +284,19 @@ def test_parse_url_absolute_local_shard(tmp_path):
             assert stream.read() == b"local data"
 
 
+def test_parse_url_file_scheme(tmp_path):
+    shard = tmp_path / "local shard.tar"
+    shard.write_bytes(b"local data")
+    # The space is written as %20
+    elem = processor.parse_url({
+        "file_name": "data.list",
+        "line": shard.as_uri()
+    })
+    with elem["stream"] as stream:
+        assert "process" not in elem
+        assert stream.read() == b"local data"
+
+
 @pytest.mark.parametrize("url", [
     "https://bucket.example/shard-0.tar?X-Amz-Date=20261215&X-Amz-Signature=ab",
     "http://host.example/data/shard 0.tar",
