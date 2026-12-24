@@ -24,3 +24,24 @@ def test_subset_keeps_whole_speaker(tmp_path):
         assert (dest / name).read_text().splitlines() == [
             row for row in rows if row.startswith(selected[0])
         ]
+
+
+def test_subset_keeps_audio_for_selected_segments(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    src = tmp_path / "src"
+    dest = tmp_path / "subset"
+    src.mkdir()
+    (src / "utt2spk").write_text("a1 a\nb1 b\nb2 b\n")
+    (src / "segments").write_text("a1 r1 0 1\nb1 r2 0 1\nb2 r2 1 2\n")
+    (src / "wav.scp").write_text("r1 one.wav\nr2 two.wav\n")
+
+    cmd = ["tools/subset_data_dir.sh", "--last", src, "2", dest]
+    subprocess.run(cmd, cwd=root, check=True)
+
+    assert (dest / "segments").read_text() == "b1 r2 0 1\nb2 r2 1 2\n"
+    assert (dest / "wav.scp").read_text() == "r2 two.wav\n"
+
+    # HKUST keeps segments after splitting the audio into utterances.
+    (src / "wav.scp").write_text("a1 1.wav\nb1 2.wav\nb2 3.wav\n")
+    subprocess.run(cmd, cwd=root, check=True)
+    assert (dest / "wav.scp").read_text() == "b1 2.wav\nb2 3.wav\n"
