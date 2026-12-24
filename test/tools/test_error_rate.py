@@ -50,6 +50,20 @@ def test_reuse_alignment_space_across_utterances(script):
 
 
 @pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_scoring_reuses_hypothesis_without_changing_inputs(script):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    scorer = runpy.run_path(str(path))["Calculator"]()
+    ref, hyp = ["A"], ["B"]
+    first = scorer.calculate(ref, hyp)
+    # The CLI looks up the same hypothesis again for a repeated ID.
+    second = scorer.calculate(["A"], hyp)
+    assert second == first
+    assert ref == ["A"]
+    assert hyp == ["B"]
+    assert scorer.overall() == {"all": 2, "cor": 0, "sub": 2, "ins": 0, "del": 0}
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
 def test_alignment_ties_preserve_token_counts(script):
     path = Path(__file__).resolve().parents[2] / "tools" / script
     scorer = runpy.run_path(str(path))["Calculator"]()

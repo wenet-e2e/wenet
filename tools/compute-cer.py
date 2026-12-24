@@ -112,9 +112,10 @@ class Calculator:
         self.cost['ins'] = 1
 
     def calculate(self, lab, rec):
-        # Initialization
-        lab.insert(0, '')
-        rec.insert(0, '')
+        # Keep the alignment sentinels local to this call. Hypotheses may
+        # be reused for another reference with the same utterance ID.
+        lab = ['', *lab]
+        rec = ['', *rec]
         # Keep one traceback byte per cell. Only the two active rows need
         # distances, and each utterance can reuse the existing row capacity.
         correct, substitute, delete, insert = range(4)
