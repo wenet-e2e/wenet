@@ -54,13 +54,18 @@ def load_feature(model_name_or_path):
     conf = configs['dataset_conf']
     feats_type = conf.get('feats_type', 'fbank')
     assert feats_type in ['fbank', 'mfcc', 'log_mel_spectrogram']
-    feats_conf = conf.get(f'{feats_type}_conf', {})
+    feats_conf = dict(conf.get(f'{feats_type}_conf', {}))
+    if 'dither' in feats_conf:
+        feats_conf['dither'] = 0.0
     feats_func = getattr(processor, f'compute_{feats_type}')
     feature_dim = feats_conf.get('num_mel_bins', 80)
 
     def compute_feature(wav_file):
         sample = {'key': wav_file, 'wav': wav_file}
         sample = processor.decode_wav(sample)
+        if sample['wav'].size(0) > 1:
+            sample = processor.singal_channel(
+                sample, **conf.get('singal_channel_conf', {}))
         sample = processor.resample(sample, 16000)
         sample = feats_func(sample, **feats_conf)
         return sample['feat']
