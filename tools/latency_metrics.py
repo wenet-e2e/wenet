@@ -16,8 +16,6 @@ import logging
 import os
 
 import librosa
-import matplotlib.font_manager as fm
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torchaudio
@@ -26,7 +24,7 @@ import yaml
 
 from wenet.utils.audio_utils import load_audio
 from wenet.utils.checkpoint import load_checkpoint
-from wenet.utils.common import replace_duplicates_with_blank
+from wenet.utils.ctc_utils import replace_duplicates_with_blank
 from wenet.utils.file_utils import read_symbol_table
 from wenet.utils.init_model import init_model
 from wenet.utils.mask import make_pad_mask
@@ -235,6 +233,10 @@ def main():
         if len(fa) != len(st):
             len_unequal += 1
             continue
+        if not st:
+            # An all-blank match has no first or last token to compare.
+            ignored += 1
+            continue
         # datas[i] = [key, text_fa, text_st, list_of_diff,
         #             FirstTokenDelay, LastTokenDelay, AvgTokenDelay,
         #             streaming_timestamps, force_alignment]
@@ -248,7 +250,14 @@ def main():
     logging.info("not found: {}, length unequal: {}, ignored: {}, \
         valid samples: {}".format(not_found, len_unequal, ignored, len(datas)))
 
+    if not datas:
+        logging.warning("No valid utterances for latency analysis.")
+        return
+
     # 4. Plot and print
+    import matplotlib.font_manager as fm
+    import matplotlib.pyplot as plt
+
     num_datas = len(datas)
     names = ['FirstTokenDelay', 'LastTokenDelay', 'AvgTokenDelay']
     names_index = [4, 5, 6]
