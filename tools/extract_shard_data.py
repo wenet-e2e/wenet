@@ -76,7 +76,6 @@ class AudioIterableDataset(IterableDataset):
     def tar_file_and_group(self, sample):
         assert "stream" in sample
         stream = None
-        results = []
         try:
             # Downloader stdout cannot rewind during tar format detection.
             streaming = "process" in sample
@@ -93,7 +92,7 @@ class AudioIterableDataset(IterableDataset):
                 if prev_prefix is not None and prefix != prev_prefix:
                     example["key"] = prev_prefix
                     if valid:
-                        results.append(example)
+                        yield example
                     example = {}
                     valid = True
                 with stream.extractfile(tarinfo) as file_obj:
@@ -115,9 +114,9 @@ class AudioIterableDataset(IterableDataset):
                         valid = False
                         logging.warning("{} error to parse {}".format(ex, name))
                 prev_prefix = prefix
-            if prev_prefix is not None:
+            if prev_prefix is not None and valid:
                 example["key"] = prev_prefix
-                results.append(example)
+                yield example
         except Exception as ex:
             logging.warning(
                 "In tar_file_and_group: {} when processing {}".format(ex, sample["src"])
@@ -128,7 +127,6 @@ class AudioIterableDataset(IterableDataset):
             if "process" in sample:
                 sample["process"].communicate()
             sample["stream"].close()
-        return results
 
     def __iter__(self):
         parsed_files = self.parse_file_list()

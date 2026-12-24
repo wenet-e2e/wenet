@@ -7,6 +7,40 @@ from pathlib import Path
 import pytest
 
 
+@pytest.mark.parametrize("mode", ["audio", "cmvn"])
+def test_yield_before_decoding_next_utterance(mode, monkeypatch):
+    from tools import compute_shard_cmvn_stats, extract_shard_data
+
+    module = compute_shard_cmvn_stats if mode == "cmvn" else extract_shard_data
+    if mode == "cmvn":
+        dataset = module.AudioIterableDataset("")
+    else:
+        dataset = module.AudioIterableDataset("", mode)
+
+    decoded = []
+
+    def decode(stream):
+        payload = stream.read()
+        decoded.append(payload)
+        if payload == b"broken":
+            raise ValueError("bad audio")
+        return payload, 16000
+
+    monkeypatch.setattr(module, "load_audio", decode)
+    source = io.BytesIO()
+    with tarfile.open(fileobj=source, mode="w") as archive:
+        for data in (b"first", b"second", b"broken"):
+            member = tarfile.TarInfo(data.decode() + ".wav")
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+    source.seek(0)
+    rows = iter(dataset.tar_file_and_group({"src": "test", "stream": source}))
+    assert next(rows)["key"] == "first"
+    assert decoded == [b"first"]
+    assert [row["key"] for row in rows] == ["second"]
+    assert source.closed
+
+
 def test_extract_text_with_spawn(tmp_path):
     shard = tmp_path / "data.tar"
     with tarfile.open(shard, "w") as archive:
