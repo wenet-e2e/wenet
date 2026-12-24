@@ -49,7 +49,7 @@ class CharTokenizer(BaseTokenizer):
                 tokens.append(part)
             else:
                 if self.split_with_space:
-                    part = part.split(" ")
+                    part = part.split()
                 for ch in part:
                     if ch == ' ':
                         ch = "▁"
