@@ -342,7 +342,7 @@ if __name__ == '__main__':
             split_file = sys.argv[1][len(a):]
             del sys.argv[1]
             split = dict()
-            with codecs.open(split_file, 'r', 'utf-8') as fh:
+            with codecs.open(split_file, 'r', 'utf-8-sig') as fh:
                 for line in fh:  # line in unicode
                     words = line.strip().split()
                     if len(words) >= 2:
@@ -352,7 +352,7 @@ if __name__ == '__main__':
         if sys.argv[1].startswith(a):
             ignore_file = sys.argv[1][len(a):]
             del sys.argv[1]
-            with codecs.open(ignore_file, 'r', 'utf-8') as fh:
+            with codecs.open(ignore_file, 'r', 'utf-8-sig') as fh:
                 for line in fh:  # line in unicode
                     line = line.strip()
                     if len(line) > 0:
@@ -408,7 +408,7 @@ if __name__ == '__main__':
             newsplit[w.upper()] = words
         split = newsplit
 
-    with codecs.open(hyp_file, 'r', 'utf-8') as fh:
+    with codecs.open(hyp_file, 'r', 'utf-8-sig') as fh:
         for line in fh:
             array = split_utterance(line, tochar)
             if len(array) == 0:
@@ -418,7 +418,7 @@ if __name__ == '__main__':
                                      split)
 
     # compute error rate on the interaction of reference file and hyp file
-    for line in open(ref_file, 'r', encoding='utf-8'):
+    for line in open(ref_file, 'r', encoding='utf-8-sig'):
         array = split_utterance(line, tochar)
         if len(array) == 0:
             continue
@@ -524,7 +524,7 @@ if __name__ == '__main__':
         if len(cluster_file) > 0:  # compute separated WERs for word clusters
             cluster_id = ''
             cluster = []
-            for line in open(cluster_file, 'r', encoding='utf-8'):
+            for line in open(cluster_file, 'r', encoding='utf-8-sig'):
                 for token in line.split():
                     # end of cluster reached, like </Keyword>
                     if token[0:2] == '</' and token[len(token) - 1] == '>' and \

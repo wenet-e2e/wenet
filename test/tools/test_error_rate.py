@@ -100,6 +100,32 @@ def test_ascii_punctuation_in_character_mode(script, units, tmp_path):
 
 
 @pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+@pytest.mark.parametrize("signed", ["ref", "hyp", "split", "ignore", "cluster"])
+def test_utf8_bom_in_scoring_inputs(script, signed, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    files = {
+        "ref": "u1 PAIR SKIP\nu2 C\n",
+        "hyp": "u1 A X\nu2 C\n",
+        "split": "PAIR A B\n",
+        "ignore": "SKIP\n",
+        "cluster": "<Keyword> B </Keyword>\n",
+    }
+    for name, text in files.items():
+        encoding = "utf-8-sig" if signed == name else "utf-8"
+        (tmp_path / name).write_text(text, encoding=encoding)
+
+    output = subprocess.check_output([
+        sys.executable, str(path), "--char=0", "--v=1",
+        f"--splitfile={tmp_path / 'split'}", f"--ig={tmp_path / 'ignore'}",
+        f"--cluster={tmp_path / 'cluster'}", str(tmp_path / "ref"),
+        str(tmp_path / "hyp")
+    ], text=True, timeout=10)
+
+    assert "Overall -> 33.33 % N=3 C=2 S=1 D=0 I=0" in output.splitlines()
+    assert "Keyword -> 100.00 % N=1 C=0 S=1 D=0 I=0" in output.splitlines()
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
 def test_utf8_cluster(script, tmp_path):
     path = Path(__file__).resolve().parents[2] / "tools" / script
     text = tmp_path / "text"
