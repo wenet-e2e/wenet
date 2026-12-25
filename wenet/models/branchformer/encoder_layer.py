@@ -63,6 +63,14 @@ class BranchformerEncoderLayer(torch.nn.Module):
         self.stochastic_depth_rate = stochastic_depth_rate
         self.use_two_branches = (attn is not None) and (cgmlp is not None)
 
+        # Shapes of the caches, a layer that drops one branch still has to
+        # return caches that can be stacked with those of the other layers
+        self.att_cache_heads = attn.h_kv if attn is not None else 0
+        self.att_cache_dim = attn.d_k if attn is not None else 0
+        self.cnn_cache_dim = (cgmlp.csgu.conv.in_channels
+                              if cgmlp is not None else 0)
+        self.cnn_cache_len = cgmlp.csgu.lorder if cgmlp is not None else 0
+
         if attn is not None:
             self.norm_mha = nn.LayerNorm(size)  # for the MHA module
         if cgmlp is not None:
@@ -125,11 +133,19 @@ class BranchformerEncoderLayer(torch.nn.Module):
         x2 = x
 
         # Branch 1: multi-headed attention module
+        new_att_cache = att_cache
         if self.attn is not None:
             x1 = self.norm_mha(x1)
             x_att, new_att_cache = self.attn(x1, x1, x1, mask, pos_emb,
                                              att_cache)
             x1 = self.dropout(x_att)
+        elif self.att_cache_heads > 0 and not self.training:
+            fake_cache = torch.zeros(
+                (x.size(0), self.att_cache_heads,
+                 att_cache[0].size(2) + x.size(1), self.att_cache_dim),
+                dtype=x.dtype,
+                device=x.device)
+            new_att_cache = (fake_cache, fake_cache)
 
         # Branch 2: convolutional gating mlp
         # Fake new cnn cache here, and then change it in conv_module
@@ -138,6 +154,11 @@ class BranchformerEncoderLayer(torch.nn.Module):
             x2 = self.norm_mlp(x2)
             x2, new_cnn_cache = self.cgmlp(x2, mask_pad, cnn_cache)
             x2 = self.dropout(x2)
+        elif self.cnn_cache_len > 0:
+            new_cnn_cache = torch.zeros(
+                (x.size(0), self.cnn_cache_dim, self.cnn_cache_len),
+                dtype=x.dtype,
+                device=x.device)
 
         # Merge two branches
         if self.use_two_branches:
