@@ -263,6 +263,14 @@ class BaseEncoder(torch.nn.Module):
             next_cache_start = attention_key_size
         else:
             next_cache_start = max(attention_key_size - required_cache_size, 0)
+        if self.use_sdpa:
+            # SDPA needs a mask bias, it can't handle the fake mask
+            if att_mask.size(-1) > 0:
+                att_mask = mask_to_bias(att_mask, xs.dtype)
+            else:
+                att_mask = torch.zeros((1, chunk_size, attention_key_size),
+                                       dtype=xs.dtype,
+                                       device=xs.device)
         r_att_cache = []
         r_cnn_cache = []
         for i, layer in enumerate(self.encoders):
