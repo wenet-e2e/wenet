@@ -16,7 +16,11 @@ skip_fix=false # skip the fix_data_dir.sh in the end
 echo "$0 $@"  # Print the command line for logging
 
 if [ -f path.sh ]; then . ./path.sh; fi
-if [ -f parse_options.sh ]; then . parse_options.sh || exit 1; fi
+if [ -f parse_options.sh ]; then
+  . parse_options.sh || exit 1
+else
+  . tools/parse_options.sh || exit 1
+fi
 
 if [ $# -lt 2 ]; then
   echo "Usage: combine_data.sh [--extra-files 'file1 file2'] <dest-data-dir> <src-data-dir1> <src-data-dir2> ..."
