@@ -2,6 +2,7 @@ import glob
 import io
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -53,3 +54,28 @@ def test_make_shards_propagates_worker_error(tmp_path):
     assert result.returncode != 0
     assert "missing.wav" in result.stderr
     assert not shard_list.exists()
+
+
+def test_make_shards_clips_resampling_overshoot(tmp_path):
+    script = Path(__file__).resolve().parents[2] / "tools/make_shard_list.py"
+    wav = tmp_path / "utt.wav"
+    # full scale square wave, resampling 8 kHz to 16 kHz overshoots
+    square = torch.where(torch.arange(800) % 80 < 40, 32767, -32768)
+    save_audio(str(wav), square.to(torch.int16)[None], 8000)
+    wav_scp = tmp_path / "wav.scp"
+    text = tmp_path / "text"
+    wav_scp.write_text(f"utt {wav}\n")
+    text.write_text("utt hello\n")
+
+    subprocess.run(
+        [sys.executable, str(script), str(wav_scp), str(text),
+         str(tmp_path / "shards"), str(tmp_path / "shards.list")],
+        check=True,
+    )
+
+    with tarfile.open((tmp_path / "shards.list").read_text().strip()) as tar:
+        data = tar.extractfile("utt.wav").read()
+    output, _ = load_audio(io.BytesIO(data))
+    expected = torchaudio.transforms.Resample(8000, 16000)(
+        load_audio(str(wav))[0]).clamp(-1, 32767 / 32768)
+    assert torch.allclose(output, expected, atol=2 / 32768)
