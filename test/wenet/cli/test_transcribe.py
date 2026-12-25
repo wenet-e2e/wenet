@@ -1,17 +1,17 @@
 import sys
+from importlib.util import find_spec
 from types import SimpleNamespace
 from typing import Tuple
 
 import pytest
 import torch
 
-try:
-    import jieba  # noqa: F401
-except ImportError:
-    # jieba is not part of requirements.txt, and it segments Chinese text only
-    sys.modules["jieba"] = SimpleNamespace(load_userdict=lambda path: None)
-
-from wenet.cli import transcribe  # noqa: E402
+with pytest.MonkeyPatch.context() as mp:
+    if find_spec("jieba") is None:
+        # jieba is not part of requirements.txt, and it segments Chinese only
+        mp.setitem(sys.modules, "jieba",
+                   SimpleNamespace(load_userdict=lambda path: None))
+    from wenet.cli import transcribe
 from wenet.cli.hub import Hub  # noqa: E402
 
 
