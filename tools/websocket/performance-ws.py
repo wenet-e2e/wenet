@@ -15,14 +15,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import os
-import json
-import time
-import asyncio
 import argparse
-import websockets
-import soundfile as sf
+import asyncio
+import importlib
+import json
+import shlex
 import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import soundfile as sf
 
 WS_START = json.dumps({
     'signal': 'start',
@@ -33,6 +37,8 @@ WS_END = json.dumps({'signal': 'end'})
 
 
 async def ws_rec(data, ws_uri):
+    import websockets
+
     begin = time.time()
     conn = await websockets.connect(ws_uri, ping_timeout=200)
     # step 1: send start
@@ -156,15 +162,20 @@ async def main(args):
     })
     with open(args.save_to, 'w', encoding='utf8') as fsave:
         fsave.write(''.join(texts))
-    # caculate CER
-    cmd = (f'python ../compute-wer.py --char=1 --v=1 '
-           f'{args.trans} {args.save_to} > '
-           f'{args.save_to}-test-{args.num_concurrence}.cer.txt')
-    print(cmd)
-    os.system(cmd)
+    scorer = Path(__file__).resolve().parents[1] / 'compute-wer.py'
+    cmd = [
+        sys.executable, str(scorer), '--char=1', '--v=1', args.trans, args.save_to
+    ]
+    report = f'{args.save_to}-test-{args.num_concurrence}.cer.txt'
+    print(f'{shlex.join(cmd)} > {shlex.quote(report)}')
+    with open(report, 'w', encoding='utf8') as output:
+        subprocess.run(cmd, stdout=output, check=True)
     print('done')
 
 
 if __name__ == '__main__':
+    # Keep the first import out of the aggregate request timer.
+    importlib.import_module('websockets')
+
     args = get_args()
     asyncio.run(main(args))
