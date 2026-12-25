@@ -1,5 +1,5 @@
-import torch
 import numpy as np
+import torch
 
 
 def _sampler(pdf: torch.Tensor, num_samples: int,
@@ -126,7 +126,7 @@ def compute_mask_indices_v2(
                 lens = np.fromiter(
                     (e - s if e - s >= length + min_space else 0
                      for s, e in parts),
-                    np.int,
+                    int,
                 )
                 l_sum = np.sum(lens)
                 if l_sum == 0:
