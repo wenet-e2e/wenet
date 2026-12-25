@@ -15,7 +15,7 @@
 import argparse
 
 from wenet.cli.model import load_model
-from wenet.cli.punc_model import load_model as load_punc_model  # noqa
+from wenet.cli.punc_model import load_model as load_punc_model
 
 
 def get_args():
@@ -49,7 +49,9 @@ def get_args():
                         type=float,
                         default=6.0,
                         help='context score')
-    parser.add_argument('--punc', action='store_true', help='context score')
+    parser.add_argument('--punc',
+                        action='store_true',
+                        help='add punctuation to the transcript')
 
     parser.add_argument('-pm',
                         '--punc_model_dir',
@@ -65,7 +67,11 @@ def main():
     # TODO(Binbin Zhang): Add other feature, such as device, paraformer, ...
     model = load_model(args.model, device=args.device)
     result = model.transcribe(args.audio_file)
-    print(result.text)
+    text = result.text
+    if args.punc:
+        punc_model = load_punc_model(args.punc_model_dir, device=args.device)
+        text = punc_model(text)
+    print(text)
 
 
 if __name__ == "__main__":

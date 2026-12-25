@@ -106,7 +106,7 @@ def load_model(model_dir: str = None,
                gpu: int = -1,
                device: str = "cpu") -> PuncModel:
     if model_dir is None:
-        model_dir = Hub.get_model_by_lang('punc')
+        model_dir = Hub.download_model('punc')
     if gpu != -1:
         # remain the original usage of gpu
         device = "cuda"
