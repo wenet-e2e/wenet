@@ -5,12 +5,12 @@ If you meet any problems when going through this tutorial, please feel free to a
 
 ### First Experiment
 
-We provide a recipe `example/librispeech/s0/run.sh` on librispeech data.
+We provide a recipe `examples/librispeech/s0/run.sh` on librispeech data.
 
 The recipe is simple and we suggest you run each stage one by one manually and check the result to understand the whole process.
 
 ```
-cd example/librispeech/s0
+cd examples/librispeech/s0
 bash run.sh --stage -1 --stop_stage -1
 bash run.sh --stage 0 --stop_stage 0
 bash run.sh --stage 1 --stop_stage 1
@@ -429,5 +429,3 @@ fi
 
 LM is  only supported in runtime, you have to build the runtime as shown in [Installation](https://github.com/wenet-e2e/wenet#installation),
 and please refer [LM for WeNet](https://wenet-e2e.github.io/wenet/lm.html) for the details of LM design.
-
-

@@ -5,12 +5,12 @@ If you meet any problems when going through this tutorial, please feel free to a
 
 ### First Experiment
 
-We provide a recipe `example/aishell/s0/run.sh` on aishell-1 data.
+We provide a recipe `examples/aishell/s0/run.sh` on aishell-1 data.
 
 The recipe is simple and we suggest you run each stage one by one manually and check the result to understand the whole process.
 
 ```
-cd example/aishell/s0
+cd examples/aishell/s0
 bash run.sh --stage -1 --stop_stage -1
 bash run.sh --stage 0 --stop_stage 0
 bash run.sh --stage 1 --stop_stage 1
@@ -61,7 +61,7 @@ If you want to train using your customized data, just organize the data into two
 
 #### Stage 1: Extract optinal cmvn features
 
-`example/aishell/s0` uses raw wav as input and and [TorchAudio](https://pytorch.org/audio/stable/index.html) to extract the features just-in-time in dataloader. So in this step we just copy the training wav.scp and text file into the `raw_wav/train/` dir.
+`examples/aishell/s0` uses raw wav as input and and [TorchAudio](https://pytorch.org/audio/stable/index.html) to extract the features just-in-time in dataloader. So in this step we just copy the training wav.scp and text file into the `raw_wav/train/` dir.
 
 `tools/compute_cmvn_stats.py` is used to extract global cmvn(cepstral mean and variance normalization) statistics. These statistics will be used to normalize the acoustic features. Setting `cmvn=false` will skip this step.
 

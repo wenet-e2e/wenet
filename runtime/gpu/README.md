@@ -192,7 +192,7 @@ Our chunksize is 16 * 4 * 10 = 640 ms, so we should care about the perf of laten
 
 #### Add Lanaguage Model
 * Add language model: set `--lm_path` in the `convert_start_server.sh`. Notice the path of your language model is the path in docker.
-* You may refer to `wenet/bin/recognize_onnx.py` to run inference locally. If you want to add language model locally, you may refer to [here](https://github.com/Slyne/ctc_decoder/blob/master/README.md#usage)
+* You may refer to `wenet/bin/recognize_onnx_gpu.py` to run inference locally. If you want to add language model locally, you may refer to [here](https://github.com/Slyne/ctc_decoder/blob/master/README.md#usage)
 
 #### Add Hotwords
 * Add hotwords: If you use offline model, modify `hotwords_path` in `model_repo/scoring/config_template.pbtxt` (`None`->`/ws/model_repo/scoring/hotwords.yaml`). Otherwise, in streaming model, modify hotwords_path (`None`->`/ws/model_repo/wenet/hotwords.yaml`) in `model_repo_stateful/wenet/config_template.pbtxt`.

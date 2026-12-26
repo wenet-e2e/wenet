@@ -3,7 +3,7 @@
 ```sh
 output_dir=exp/paraformer/large
 mkdir -p ${output_dir}
-. ./path.sh && python wenet/paraformer/convert_paraformer_to_wenet_config_and_ckpt.py \
+. ./path.sh && python wenet/models/paraformer/convert_paraformer_to_wenet_config_and_ckpt.py \
   --output_dir ${output_dir}
 ```
 
