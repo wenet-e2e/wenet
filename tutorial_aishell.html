@@ -100,9 +100,9 @@
 <p>If you meet any problems when going through this tutorial, please feel free to ask in github <a class="reference external" href="https://github.com/mobvoi/wenet/issues">issues</a>. Thanks for any kind of feedback.</p>
 <section id="first-experiment">
 <h2>First Experiment<a class="headerlink" href="#first-experiment" title="Link to this heading"></a></h2>
-<p>We provide a recipe <code class="docutils literal notranslate"><span class="pre">example/aishell/s0/run.sh</span></code> on aishell-1 data.</p>
+<p>We provide a recipe <code class="docutils literal notranslate"><span class="pre">examples/aishell/s0/run.sh</span></code> on aishell-1 data.</p>
 <p>The recipe is simple and we suggest you run each stage one by one manually and check the result to understand the whole process.</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cd</span> <span class="n">example</span><span class="o">/</span><span class="n">aishell</span><span class="o">/</span><span class="n">s0</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cd</span> <span class="n">examples</span><span class="o">/</span><span class="n">aishell</span><span class="o">/</span><span class="n">s0</span>
 <span class="n">bash</span> <span class="n">run</span><span class="o">.</span><span class="n">sh</span> <span class="o">--</span><span class="n">stage</span> <span class="o">-</span><span class="mi">1</span> <span class="o">--</span><span class="n">stop_stage</span> <span class="o">-</span><span class="mi">1</span>
 <span class="n">bash</span> <span class="n">run</span><span class="o">.</span><span class="n">sh</span> <span class="o">--</span><span class="n">stage</span> <span class="mi">0</span> <span class="o">--</span><span class="n">stop_stage</span> <span class="mi">0</span>
 <span class="n">bash</span> <span class="n">run</span><span class="o">.</span><span class="n">sh</span> <span class="o">--</span><span class="n">stage</span> <span class="mi">1</span> <span class="o">--</span><span class="n">stop_stage</span> <span class="mi">1</span>
@@ -149,7 +149,7 @@ Please set a <strong>absolute path</strong> for <code class="docutils literal no
 </section>
 <section id="stage-1-extract-optinal-cmvn-features">
 <h3>Stage 1: Extract optinal cmvn features<a class="headerlink" href="#stage-1-extract-optinal-cmvn-features" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">example/aishell/s0</span></code> uses raw wav as input and and <a class="reference external" href="https://pytorch.org/audio/stable/index.html">TorchAudio</a> to extract the features just-in-time in dataloader. So in this step we just copy the training wav.scp and text file into the <code class="docutils literal notranslate"><span class="pre">raw_wav/train/</span></code> dir.</p>
+<p><code class="docutils literal notranslate"><span class="pre">examples/aishell/s0</span></code> uses raw wav as input and and <a class="reference external" href="https://pytorch.org/audio/stable/index.html">TorchAudio</a> to extract the features just-in-time in dataloader. So in this step we just copy the training wav.scp and text file into the <code class="docutils literal notranslate"><span class="pre">raw_wav/train/</span></code> dir.</p>
 <p><code class="docutils literal notranslate"><span class="pre">tools/compute_cmvn_stats.py</span></code> is used to extract global cmvn(cepstral mean and variance normalization) statistics. These statistics will be used to normalize the acoustic features. Setting <code class="docutils literal notranslate"><span class="pre">cmvn=false</span></code> will skip this step.</p>
 </section>
 <section id="stage-2-generate-label-token-dictionary">
