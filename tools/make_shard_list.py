@@ -69,7 +69,8 @@ def write_tar_file(data_list,
                 audio = torchaudio.transforms.Resample(sample_rate,
                                                        resample)(audio)
 
-            audio = (audio * (1 << 15))
+            # Resampling can overshoot full scale, int16 would wrap around
+            audio = (audio * (1 << 15)).clamp(-32768, 32767)
             audio = audio.to(torch.int16)
             ts = time.time()
             with io.BytesIO() as f:
