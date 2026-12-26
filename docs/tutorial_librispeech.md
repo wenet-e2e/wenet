@@ -429,5 +429,3 @@ fi
 
 LM is  only supported in runtime, you have to build the runtime as shown in [Installation](https://github.com/wenet-e2e/wenet#installation),
 and please refer [LM for WeNet](https://wenet-e2e.github.io/wenet/lm.html) for the details of LM design.
-
-
