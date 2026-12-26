@@ -9,7 +9,7 @@ docker pull soar97/triton-wenet:22.12
 docker run -it --rm --name "wenet_tlg_test" --gpus all --shm-size 1g --net host soar97/triton-wenet:22.12
 # inside the docker container
 git clone https://github.com/wenet-e2e/wenet.git
-cd wenet/runtime/gpu/cuda_wfst_decoder
+cd wenet/runtime/gpu/cuda_decoders
 # Use pip3 install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple if you encounter network issue
 pip3 install -r requirements.txt
 
