@@ -6,6 +6,7 @@ from __future__ import print_function, unicode_literals
 import argparse
 import codecs
 import logging
+import re
 import sys
 from contextlib import ExitStack
 from distutils.util import strtobool
@@ -37,6 +38,12 @@ def shape(x):
         x = x[:-1]
 
     return list(map(int, x.split(',')))
+
+
+def parse_scp(spec):
+    key, value = spec.strip().split(':', 1)
+    # A Windows drive colon precedes a slash, unlike the optional :type.
+    return key, re.split(r':(?![/\\])', value, maxsplit=1)[0]
 
 
 def get_parser():
@@ -96,19 +103,13 @@ if __name__ == '__main__':
     else:
         logging.basicConfig(level=logging.WARN, format=logfmt)
 
-    inputs = {}
     assert (len(args.input_scps) == 1)
-    for f in args.input_scps[0]:
-        arr = f.strip().split(':')
-        inputs[arr[0]] = arr[1]
+    inputs = dict(parse_scp(spec) for spec in args.input_scps[0])
     assert ('feat' in inputs)
     assert ('shape' in inputs)
 
-    outputs = {}
     assert (len(args.output_scps) == 1)
-    for f in args.output_scps[0]:
-        arr = f.strip().split(':')
-        outputs[arr[0]] = arr[1]
+    outputs = dict(parse_scp(spec) for spec in args.output_scps[0])
     assert ('shape' in outputs)
     assert ('text' in outputs)
     assert ('token' in outputs)

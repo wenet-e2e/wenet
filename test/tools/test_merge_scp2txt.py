@@ -43,3 +43,25 @@ def test_merge_rejects_bad_row_before_writing_it(tmp_path, text):
     assert "text" in result.stderr
     assert len(result.stdout.splitlines()) == 1
     assert result.stdout.startswith("utt:a\t")
+
+
+def test_merge_preserves_drive_colons_before_optional_types(tmp_path):
+    # On POSIX, a relative directory named D: exercises the same CLI syntax.
+    root = tmp_path if sys.platform == 'win32' else tmp_path / 'D:'
+    data = root / 'scp files'
+    data.mkdir(parents=True)
+    path = data if sys.platform == 'win32' else data.relative_to(tmp_path)
+    for name in ('feat', 'text', 'token', 'tokenid', 'shape'):
+        value = 'sample.ark:42' if name == 'feat' else name
+        (data / name).write_text(f'utt {value}\n', encoding='utf-8')
+
+    result = subprocess.run([
+        sys.executable, str(SCRIPT), '--input-scps',
+        f'feat:{path}/feat', f'shape:{path}/shape:shape', '--output-scps',
+        f'text:{path}/text:str', f'token:{path}/token',
+        f'tokenid:{path}/tokenid', f'shape:{path}/shape:shape'
+    ], cwd=tmp_path, capture_output=True, encoding='utf-8')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == (
+        'utt:utt\tfeat:sample.ark:42\tfeat_shape:shape\ttext:text\t'
+        'token:token\ttokenid:tokenid\ttoken_shape:shape')
