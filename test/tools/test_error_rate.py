@@ -113,6 +113,25 @@ def test_ascii_punctuation_in_character_mode(script, units, tmp_path):
             in output.splitlines())
 
 
+@pytest.mark.parametrize("ref_word,hyp_word,counts", [
+    ("don't", "dont", "N=5 C=4 S=0 D=1 I=0"),
+    ("नमस्ते", "नमस्त", "N=6 C=5 S=0 D=1 I=0"),
+    ("[noise]", "a", "N=1 C=0 S=1 D=0 I=0"),
+])
+def test_cer_splits_words_that_are_not_alnum(ref_word, hyp_word, counts,
+                                             tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / "compute-cer.py"
+    ref, hyp = tmp_path / "ref", tmp_path / "hyp"
+    ref.write_text(f"utt {ref_word}\n", encoding="utf-8")
+    hyp.write_text(f"utt {hyp_word}\n", encoding="utf-8")
+
+    output = subprocess.check_output([
+        sys.executable, "-X", "utf8", str(path), "--v=0", str(ref), str(hyp)
+    ], encoding="utf-8")
+
+    assert counts in output
+
+
 @pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
 @pytest.mark.parametrize("signed", ["ref", "hyp", "split", "ignore", "cluster"])
 def test_utf8_bom_in_scoring_inputs(script, signed, tmp_path):
