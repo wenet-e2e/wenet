@@ -15,9 +15,11 @@
 #include "decoder/ctc_prefix_beam_search.h"
 
 #include <algorithm>
+#include <memory>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "utils/log.h"
 #include "utils/utils.h"
