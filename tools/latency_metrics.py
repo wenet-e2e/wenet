@@ -110,7 +110,7 @@ def main():
     for idx, wav in enumerate(wavs):
         if idx % 100 == 0:
             logging.info("processed {}.".format(idx))
-        key, wav = wav.strip().split(' ', 1)
+        key, wav = wav.strip().split(maxsplit=1)
         waveform, sr = load_audio(wav)
         resample_rate = conf['dataset_conf']['resample_conf']['resample_rate']
         waveform = torchaudio.transforms.Resample(
@@ -208,7 +208,7 @@ def main():
     not_found, len_unequal, ignored = 0, 0, 0
     datas = []
     for align in aligns:
-        key, align = align.strip().split(' ', 1)
+        key, align = align.strip().split(maxsplit=1)
         if key not in timestamps:
             not_found += 1
             continue
