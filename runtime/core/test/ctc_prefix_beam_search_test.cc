@@ -71,3 +71,23 @@ TEST(CtcPrefixBeamSearchTest, CtcPrefixBeamSearchLogicTest) {
   ASSERT_THAT(times[1], ElementsAre(0, 2));
   ASSERT_THAT(times[2], ElementsAre(2));
 }
+
+TEST(CtcPrefixBeamSearchTest, RepeatedTokenTimeTest) {
+  using ::testing::ElementsAre;
+  // Token 1 spans the frames 1 to 3 and has its highest probability at frame 1
+  std::vector<std::vector<float>> data = {{0.90, 0.05, 0.05},
+                                          {0.04, 0.95, 0.01},
+                                          {0.20, 0.70, 0.10},
+                                          {0.35, 0.60, 0.05},
+                                          {0.90, 0.05, 0.05}};
+  for (auto& frame : data) {
+    for (auto& prob : frame) prob = std::log(prob);
+  }
+  wenet::CtcPrefixBeamSearchOptions option;
+  option.first_beam_size = 3;
+  option.second_beam_size = 3;
+  wenet::CtcPrefixBeamSearch prefix_beam_search(option);
+  prefix_beam_search.Search(data);
+  ASSERT_THAT(prefix_beam_search.Outputs()[0], ElementsAre(1));
+  ASSERT_THAT(prefix_beam_search.Times()[0], ElementsAre(1));
+}

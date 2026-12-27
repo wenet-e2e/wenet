@@ -15,9 +15,11 @@
 #include "decoder/ctc_prefix_beam_search.h"
 
 #include <algorithm>
+#include <memory>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "utils/log.h"
 #include "utils/utils.h"
@@ -121,9 +123,11 @@ void CtcPrefixBeamSearch::Search(const std::vector<std::vector<float>>& logp) {
           next_score1.ns = LogAdd(next_score1.ns, prefix_score.ns + prob);
           if (next_score1.v_ns < prefix_score.v_ns + prob) {
             next_score1.v_ns = prefix_score.v_ns + prob;
+            next_score1.cur_token_prob = prefix_score.cur_token_prob;
+            next_score1.times_ns = prefix_score.times_ns;
+            // The token keeps the time of its best frame
             if (next_score1.cur_token_prob < prob) {
               next_score1.cur_token_prob = prob;
-              next_score1.times_ns = prefix_score.times_ns;
               CHECK_GT(next_score1.times_ns.size(), 0);
               next_score1.times_ns.back() = abs_time_step_;
             }
