@@ -8,7 +8,8 @@ from wenet.utils.audio_utils import load_audio
 scp = sys.argv[1]
 dur_scp = sys.argv[2]
 
-with open(scp, 'r') as f, open(dur_scp, 'w') as fout:
+with open(scp, 'r', encoding='utf-8') as f, \
+        open(dur_scp, 'w', encoding='utf-8') as fout:
     cnt = 0
     total_duration = 0
     for line in f:

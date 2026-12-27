@@ -95,6 +95,20 @@ def test_wav_duration(recording, tmp_path, monkeypatch):
     assert out.read_text().split() == ["rec", "0.1"]
 
 
+def test_wav_duration_utf8(recording, tmp_path):
+    scp, wav = recording
+    path = Path(wav).rename(tmp_path / "录音 01.wav")
+    scp.write_text(f"样例\t{path}\n", encoding="utf-8")
+    out = tmp_path / "dur"
+
+    subprocess.run([
+        sys.executable, "-X", "utf8=0", str(TOOLS / "wav2dur.py"),
+        str(scp), str(out)
+    ], check=True)
+
+    assert out.read_text(encoding="utf-8").split() == ["样例", "0.1"]
+
+
 def test_shard_wav_paths(recording, tmp_path):
     scp, _ = recording
     text = tmp_path / "text"
