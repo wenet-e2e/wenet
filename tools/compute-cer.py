@@ -92,7 +92,7 @@ def normalize(sentence, ignore_words, cs, split=None):
             continue
         if split and x in split:
             new_sentence += split[x]
-        elif x.isalnum():
+        elif not x.startswith(("<", "[", "{")):  # keep tags whole
             for k in x:
                 new_sentence.append(k)
         else:
