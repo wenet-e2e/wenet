@@ -34,6 +34,21 @@ def test_alignment_width_one(script, tmp_path):
 
 
 @pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_verbose_alignment_preserves_utterance_id(script, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    transcript = tmp_path / "text"
+    transcript.write_text("录音_1 a b\n", encoding="utf-8")
+
+    output = subprocess.check_output([
+        sys.executable, "-X", "utf8", str(path), "--v=2", "--maxw=1",
+        str(transcript), str(transcript)
+    ], encoding="utf-8")
+
+    assert output.count("lab(录音_1):") == 2
+    assert output.count("rec(录音_1):") == 2
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
 def test_reuse_alignment_space_across_utterances(script):
     path = Path(__file__).resolve().parents[2] / "tools" / script
     calculator = runpy.run_path(str(path))["Calculator"]
