@@ -30,15 +30,35 @@ def test_yield_before_decoding_next_utterance(mode, monkeypatch):
     source = io.BytesIO()
     with tarfile.open(fileobj=source, mode="w") as archive:
         for data in (b"first", b"second", b"broken"):
-            member = tarfile.TarInfo(data.decode() + ".wav")
+            directory = tarfile.TarInfo(data.decode())
+            directory.type = tarfile.DIRTYPE
+            archive.addfile(directory)
+            member = tarfile.TarInfo(data.decode() + "/utt.wav")
             member.size = len(data)
             archive.addfile(member, io.BytesIO(data))
     source.seek(0)
     rows = iter(dataset.tar_file_and_group({"src": "test", "stream": source}))
-    assert next(rows)["key"] == "first"
+    assert next(rows)["key"] == "first/utt"
     assert decoded == [b"first"]
-    assert [row["key"] for row in rows] == ["second"]
+    assert [row["key"] for row in rows] == ["second/utt"]
     assert source.closed
+
+
+def test_directory_members_are_not_dataset_examples():
+    from wenet.dataset.datapipes import TarsDataPipe
+
+    source = io.BytesIO()
+    with tarfile.open(fileobj=source, mode="w") as archive:
+        directory = tarfile.TarInfo("part.v2")
+        directory.type = tarfile.DIRTYPE
+        archive.addfile(directory)
+        text = tarfile.TarInfo("part.v2/utt.txt")
+        text.size = 2
+        archive.addfile(text, io.BytesIO(b"ok"))
+    source.seek(0)
+    sample = {"file_name": "data.list", "line": "part.tar", "stream": source}
+    rows = list(TarsDataPipe([sample]))
+    assert [(row["key"], row["txt"]) for row in rows] == [("part.v2/utt", "ok")]
 
 
 def test_extract_text_with_spawn(tmp_path):

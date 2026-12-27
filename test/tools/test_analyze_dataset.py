@@ -12,6 +12,25 @@ import soundfile as sf
 from tools.analyze_dataset import analyze, read_tar, read_wav_and_text
 
 
+def test_directory_entries_preserve_utterances(tmp_path):
+    shard = tmp_path / "nested.tar"
+    audio = io.BytesIO()
+    sf.write(audio, np.zeros(1600), 16000, format="WAV")
+    with tarfile.open(shard, "w") as archive:
+        for prefix in ["part", "part.v2"]:
+            directory = tarfile.TarInfo(prefix)
+            directory.type = tarfile.DIRTYPE
+            archive.addfile(directory)
+            for ext, data in [(".wav", audio.getvalue()), (".txt", b"hello")]:
+                entry = tarfile.TarInfo(prefix + "/utt" + ext)
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+    assert [(row["key"], row["txt"]) for row in read_tar(shard)] == [
+        ("part/utt", "hello"),
+        ("part.v2/utt", "hello"),
+    ]
+
+
 def test_invalid_last_shard_entry(tmp_path):
     shard = tmp_path / "part.tar"
     audio = io.BytesIO()

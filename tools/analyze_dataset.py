@@ -102,6 +102,8 @@ def read_tar(file):
             data = {}
             valid = True
             for tarinfo in stream:
+                if tarinfo.isdir():
+                    continue
                 name = tarinfo.name
                 pos = name.rfind('.')
                 assert pos > 0
