@@ -16,18 +16,6 @@ import sys
 is_python2 = sys.version_info[0] == 2
 
 
-def exist_or_not(i, match_pos):
-    start_pos = None
-    end_pos = None
-    for pos in match_pos:
-        if pos[0] <= i < pos[1]:
-            start_pos = pos[0]
-            end_pos = pos[1]
-            break
-
-    return start_pos, end_pos
-
-
 def seg_char(sent):
     pattern = re.compile(r'([\u4e00-\u9fa5])')
     chars = pattern.split(sent)
@@ -90,11 +78,15 @@ def main():
     parser = get_parser()
     args = parser.parse_args()
 
-    rs = []
+    symbols = set()
     if args.non_lang_syms is not None:
         with codecs.open(args.non_lang_syms, 'r', encoding="utf-8") as f:
-            nls = [x.rstrip() for x in f.readlines()]
-            rs = [re.compile(re.escape(x)) for x in nls]
+            symbols = {line.rstrip() for line in f if line.strip()}
+    # Capture whole symbols without splitting them into ordinary characters.
+    pattern = None
+    if symbols:
+        names = sorted(symbols, key=len, reverse=True)
+        pattern = re.compile('(' + '|'.join(map(re.escape, names)) + ')')
 
     if args.bpe_model is not None:
         import sentencepiece as spm
@@ -116,46 +108,30 @@ def main():
         print(' '.join(x[:args.skip_ncols]), end=" ")
         a = ' '.join(x[args.skip_ncols:])
 
-        # get all matched positions
-        match_pos = []
-        for r in rs:
-            i = 0
-            while i >= 0:
-                m = r.search(a, i)
-                if m:
-                    match_pos.append([m.start(), m.end()])
-                    i = m.end()
-                else:
-                    break
-
-        if len(match_pos) > 0:
-            chars = []
-            i = 0
-            while i < len(a):
-                start_pos, end_pos = exist_or_not(i, match_pos)
-                if start_pos is not None:
-                    chars.append(a[start_pos:end_pos])
-                    i = end_pos
-                else:
-                    chars.append(a[i])
-                    i += 1
-            a = chars
-
-        if (args.trans_type == "phn"):
+        parts = pattern.split(a) if pattern else [a]
+        if args.trans_type == "phn":
             a = a.split(" ")
         elif args.trans_type == "cn_char_en_bpe":
-            b = seg_char(a)
             a = []
-            for j in b:
-                # we use "▁" to instead of blanks among english words
-                # warning: here is "▁", not "_"
-                for l in j.strip().split("▁"):
-                    if not l.encode('UTF-8').isalpha():
-                        a.append(l)
-                    else:
-                        for k in sp.encode_as_pieces(l):
-                            a.append(k)
+            for part in parts:
+                if part in symbols:
+                    a.append(part)
+                    continue
+                for segment in seg_char(part):
+                    # SentencePiece uses U+2581 for blanks between words.
+                    for word in segment.strip().split("▁"):
+                        if word.encode('UTF-8').isalpha():
+                            a.extend(sp.encode_as_pieces(word))
+                        else:
+                            a.append(word)
         else:
+            if pattern:
+                a = []
+                for part in parts:
+                    if part in symbols:
+                        a.append(part)
+                    else:
+                        a.extend(part)
             a = [a[j:j + n] for j in range(0, len(a), n)]
 
         a_flat = []
