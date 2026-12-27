@@ -460,7 +460,7 @@ if __name__ == '__main__':
             lab1, rec1 = 0, 0
             while lab1 < upper_lab or rec1 < upper_rec:
                 if verbose > 1:
-                    print('lab(%s):' % fid.encode('utf-8'), end=' ')
+                    print('lab(%s):' % fid, end=' ')
                 else:
                     print('lab:', end=' ')
                 lab2 = min(upper_lab, lab1 + max_words_per_line)
@@ -472,7 +472,7 @@ if __name__ == '__main__':
                     print(' ', end='')
                 print()
                 if verbose > 1:
-                    print('rec(%s):' % fid.encode('utf-8'), end=' ')
+                    print('rec(%s):' % fid, end=' ')
                 else:
                     print('rec:', end=' ')
                 rec2 = min(upper_rec, rec1 + max_words_per_line)
