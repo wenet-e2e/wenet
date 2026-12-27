@@ -5,8 +5,7 @@
 # Copyright 2021 Mobvoi Inc. All Rights Reserved. (Di Wu)
 #  Apache 2.0  (http://www.apache.org/licenses/LICENSE-2.0)
 
-from __future__ import print_function
-from __future__ import unicode_literals
+from __future__ import print_function, unicode_literals
 
 import argparse
 import codecs
