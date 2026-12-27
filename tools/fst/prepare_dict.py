@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # encoding: utf-8
 
+import re
 import sys
 
 # sys.argv[1]: e2e model unit file(lang_char.txt)
@@ -45,7 +46,8 @@ with open(sys.argv[2], 'r', encoding='utf8') as fin, \
                 # i.e. the word contains both English and Chinese.
                 # see PR https://github.com/wenet-e2e/wenet/pull/1693
                 # and Issue https://github.com/wenet-e2e/wenet/issues/1653
-                if word.replace('\'', '').encode("utf-8").isalpha():
+                if (word.replace('\'', '').encode("utf-8").isalpha()
+                        or re.fullmatch('[가-힣]+', word)):
                     pieces = sp.EncodeAsPieces(word)
                 else:
                     pieces = word
