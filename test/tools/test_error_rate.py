@@ -263,6 +263,23 @@ def test_cluster_case(script, token, cs, tmp_path):
 
 
 @pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+@pytest.mark.parametrize("cs", [0, 1])
+def test_repeated_cluster_member_does_not_reweight_errors(script, cs, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    ref, hyp = tmp_path / "ref", tmp_path / "hyp"
+    ref.write_text("utt a b b\n", encoding="utf-8")
+    hyp.write_text("utt b b\n", encoding="utf-8")
+    cluster = tmp_path / "cluster"
+    cluster.write_text("<Group> a a b </Group>\n", encoding="utf-8")
+
+    output = subprocess.check_output([
+        sys.executable, "-X", "utf8", str(path), "--char=0", "--v=1",
+        f"--cs={cs}", f"--cluster={cluster}", str(ref), str(hyp)
+    ], encoding="utf-8")
+    assert "Group -> 33.33 % N=3 C=2 S=0 D=1 I=0" in output.splitlines()
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
 def test_character_without_a_unicode_name(script, tmp_path):
     path = Path(__file__).resolve().parents[2] / "tools" / script
     transcript = tmp_path / "text"

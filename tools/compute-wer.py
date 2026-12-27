@@ -526,7 +526,7 @@ if __name__ == '__main__':
                     # end of cluster reached, like </Keyword>
                     if token[0:2] == '</' and token[len(token)-1] == '>' and \
                        token.lstrip('</').rstrip('>') == cluster_id :
-                        members = cluster if case_sensitive else {
+                        members = set(cluster) if case_sensitive else {
                             word.upper() for word in cluster
                         }
                         result = calculator.cluster(members)
