@@ -146,7 +146,7 @@ And modify and organize according to the following principles:</p>
 <li><p>We use GLOG to replace the log system in Kaldi.</p></li>
 <li><p>We modify the code format to meet the lint requirements of the code style in WeNet.</p></li>
 </ol>
-<p>The core code is https://github.com/wenet-e2e/wenet/blob/main/runtime/core/decoder/ctc_wfst_beam_search.cc,
+<p>The core code is https://github.com/wenet-e2e/wenet/blob/main/runtime/core/decoder/ctc_wfst_beam_search.cc
 which wraps the LatticeFasterDecoder in Kaldi.
 And we use blank frame skipping to speed up decoding.</p>
 <p>In addition, WeNet also migrated related tools for building the decoding graph,
