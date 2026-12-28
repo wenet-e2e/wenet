@@ -124,12 +124,13 @@ class SanmEncoderWithTp(SanmEncoder):
                                        pos_emb: torch.Tensor,
                                        mask_pad: torch.Tensor) -> torch.Tensor:
         for layer in self.tp_encoders:
-            xs, _, _, _, _ = ckpt.checkpoint(
+            xs, _, _, _ = ckpt.checkpoint(
                 layer.__call__,
                 xs,
                 chunk_masks,
                 pos_emb,
                 mask_pad,
+                use_reentrant=False,
             )
         return xs
 
