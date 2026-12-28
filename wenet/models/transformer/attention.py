@@ -21,7 +21,7 @@ from typing import Optional, Tuple
 import torch
 from torch import nn
 
-from wenet.utils.rope_utils import WENET_APPLY_ROTARY_EMB
+from wenet.utils.rope_utils import apply_rotary_emb
 
 T_CACHE = Tuple[torch.Tensor, torch.Tensor]
 
@@ -657,17 +657,16 @@ class RopeMultiHeadedAttention(MultiHeadedAttention):
         v = self._forward_linearx('value', value, head_first=False)
         # NOTE(Mddct): In order to make the code easier to read,
         #    these two lines are not placed in MultiHeadedAttention.
-        q = WENET_APPLY_ROTARY_EMB[self.style](q, pos_emb)
-        k = WENET_APPLY_ROTARY_EMB[self.style](k, pos_emb)
-
-        k, v, new_cache = self._update_kv_and_cache(k,
-                                                    v,
-                                                    cache,
-                                                    head_first=False)
+        # In streaming, pos_emb also covers the cache, whose keys are already
+        #    rotated, see encoder.forward_chunk.
+        pos_emb = pos_emb[:, -q.size(1):]
+        q = apply_rotary_emb(q, pos_emb, self.style)
+        k = apply_rotary_emb(k, pos_emb, self.style)
 
         q = q.transpose(1, 2)
         k = k.transpose(1, 2)
         v = v.transpose(1, 2)
+        k, v, new_cache = self._update_kv_and_cache(k, v, cache)
         if not self.use_sdpa:
             scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.d_k)
             return self.forward_attention(v, scores, mask), new_cache
