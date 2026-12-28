@@ -12,6 +12,13 @@ ENCODERS = [
      dict(causal=True,
           selfattention_layer_type='shaw_rel_selfattn',
           pos_enc_layer_type='abs_pos')),
+    (TransformerEncoder,
+     dict(selfattention_layer_type='rope_abs_selfattn',
+          pos_enc_layer_type='rope_pos')),
+    (ConformerEncoder,
+     dict(causal=True,
+          selfattention_layer_type='rope_abs_selfattn',
+          pos_enc_layer_type='rope_pos')),
 ]
 
 

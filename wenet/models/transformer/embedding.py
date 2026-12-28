@@ -17,9 +17,9 @@
 import math
 from typing import Tuple, Union
 
+import numpy as np
 import torch
 import torch.nn.functional as F
-import numpy as np
 
 from wenet.utils.rope_utils import precompute_freqs_cis
 
@@ -222,7 +222,6 @@ class RopePositionalEncoding(PositionalEncoding):
                       torch.Tensor] = 0) -> Tuple[torch.Tensor, torch.Tensor]:
 
         pos_emb = self.position_encoding(offset, x.size(1), True)
-        pos_emb = pos_emb.unsqueeze(2)  # [1,seq, 1, head_dim//2]
         # NOTE(Mddct): some model don't scale
         if self.scale:
             x = x * self.xscale
@@ -248,7 +247,7 @@ class RopePositionalEncoding(PositionalEncoding):
         if apply_dropout:
             # NOTE(Mddct) dropout don't suuport complex float for pos_emb
             pos_emb = self.dropout_complex(pos_emb)
-        return pos_emb
+        return pos_emb.unsqueeze(2)  # [1, seq, 1, head_dim//2]
 
     def dropout_complex(self, x):
         mask = torch.nn.functional.dropout(
