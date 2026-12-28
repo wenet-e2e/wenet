@@ -89,19 +89,10 @@ if [ ${stage} -le 1 ] && [ ${stop_stage} -ge 1 ]; then
   ### Task dependent. You have to design training and dev sets by yourself.
   ### But you can utilize Kaldi recipes in most cases
   echo "stage 1: Feature Generation"
-  mkdir -p $wave_data/train_960
-  # merge total training data
-  for set in train_clean_100 train_clean_360 train_other_500; do
-    for f in `ls $wave_data/$set`; do
-      cat $wave_data/$set/$f >> $wave_data/train_960/$f
-    done
-  done
-  mkdir -p $wave_data/dev
-  # merge total dev data
-  for set in dev_clean dev_other; do
-    for f in `ls $wave_data/$set`; do
-      cat $wave_data/$set/$f >> $wave_data/$dev_set/$f
-    done
+  mkdir -p "$wave_data/train_960" "$wave_data/$dev_set"
+  for f in wav.scp text; do
+    cat "$wave_data"/{train_clean_100,train_clean_360,train_other_500}/"$f" > "$wave_data/train_960/$f"
+    cat "$wave_data"/{dev_clean,dev_other}/"$f" > "$wave_data/$dev_set/$f"
   done
 
   tools/compute_cmvn_stats.py --num_workers 16 --train_config $train_config \
@@ -269,4 +260,3 @@ if [ ${stage} -le 7 ] && [ ${stop_stage} -ge 7 ]; then
     tail $dir/lm_with_runtime_${test}/wer
   done
 fi
-
