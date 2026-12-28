@@ -18,6 +18,7 @@ from typing import Optional
 import torch
 from torch import nn
 from torchaudio.compliance.kaldi import Tuple
+
 from wenet.utils.mask import make_pad_mask
 
 
