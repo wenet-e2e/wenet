@@ -59,31 +59,17 @@ class LFR(torch.nn.Module):
 
         T_all_max = T_all.max().int()
 
-        tail_frames_index = (input_lens - 1).view(B, 1, 1).repeat(1, 1,
-                                                                  D)  # [B,1,D]
-
-        tail_frames = torch.gather(input, 1, tail_frames_index)
-        tail_frames = tail_frames.repeat(1, right_padding_nums.max().int(), 1)
         head_frames = input[:, 0:1, :].repeat(1, self.left_padding_nums, 1)
+        input = torch.cat([head_frames, input], dim=1)
 
-        # stack
-        input = torch.cat([head_frames, input, tail_frames], dim=1)
-
+        # Repeat the last frame of each utterance, also when its batch has a
+        # longer one. The frames after it in the batch are padding.
         index = torch.arange(T_all_max,
                              device=input.device,
                              dtype=input_lens.dtype).unsqueeze(0).repeat(
                                  B, 1)  # [B, T_all_max]
-        # [B, T_all_max]
-        index_mask = index < (self.left_padding_nums + input_lens).unsqueeze(1)
-
-        tail_index_mask = torch.logical_not(
-            index >= (T_all.unsqueeze(1))) & index_mask
-        tail = torch.ones(T_all_max,
-                          dtype=input_lens.dtype,
-                          device=input.device).unsqueeze(0).repeat(B, 1) * (
-                              T_all_max - 1)  # [B, T_all_max]
-        indices = torch.where(torch.logical_or(index_mask, tail_index_mask),
-                              index, tail)
+        last_index = (self.left_padding_nums + input_lens - 1).unsqueeze(1)
+        indices = torch.minimum(index, last_index)
         input = torch.gather(input, 1, indices.unsqueeze(2).repeat(1, 1, D))
 
         input = input.unfold(1, self.m, step=self.n).transpose(2, 3)

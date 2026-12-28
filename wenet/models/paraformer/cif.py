@@ -18,6 +18,7 @@ from typing import Optional
 import torch
 from torch import nn
 from torchaudio.compliance.kaldi import Tuple
+
 from wenet.utils.mask import make_pad_mask
 
 
@@ -61,6 +62,9 @@ class Cif(nn.Module):
         mask_chunk_predictor: Optional[torch.Tensor] = None,
         target_label_length: Optional[torch.Tensor] = None
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        # The encoder output is not zero on padding. The convolution and the
+        # tail frame below read it, which changes the end of short utterances.
+        hidden = hidden * mask.transpose(-1, -2)
         h = hidden
         context = h.transpose(1, 2)
         queries = self.pad(context)
