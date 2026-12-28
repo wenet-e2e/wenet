@@ -84,8 +84,20 @@ class Predictor(torch.nn.Module):
             hidden, target_label, mask, ignore_id, mask_chunk_predictor,
             target_label_length)
 
-        output, (_, _) = self.tp_blstm(
-            self.tp_upsample_cnn(hidden.transpose(1, 2)).transpose(1, 2))
+        upsampled = self.tp_upsample_cnn(hidden.transpose(1, 2))
+        upsampled = upsampled.transpose(1, 2)
+        # Packed, so that the backward direction starts at the last frame of
+        # each utterance and not in its padding.
+        upsampled_lens = mask.squeeze(1).sum(1) * self.upsample_times
+        packed = torch.nn.utils.rnn.pack_padded_sequence(
+            upsampled,
+            upsampled_lens.clamp(min=1).cpu(),
+            batch_first=True,
+            enforce_sorted=False)
+        output, _ = torch.nn.utils.rnn.pad_packed_sequence(
+            self.tp_blstm(packed)[0],
+            batch_first=True,
+            total_length=upsampled.size(1))
         tp_alphas = torch.sigmoid(self.tp_output(output))
         tp_alphas = torch.nn.functional.relu(tp_alphas * self.smooth_factor2 -
                                              self.noise_threshold2)
