@@ -17,9 +17,9 @@
 import math
 from typing import Tuple, Union
 
+import numpy as np
 import torch
 import torch.nn.functional as F
-import numpy as np
 
 from wenet.utils.rope_utils import precompute_freqs_cis
 
