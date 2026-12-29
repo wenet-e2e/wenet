@@ -138,8 +138,8 @@ class CTLModel(ASRModel):
 
         # 2b. CTC branch
         if self.ctc_weight != 0.0:
-            loss_ctc = self.ctc(encoder_out, encoder_out_lens, text,
-                                text_lengths)
+            loss_ctc, _ = self.ctc(encoder_out, encoder_out_lens, text,
+                                   text_lengths)
         else:
             loss_ctc = None
 
@@ -148,8 +148,8 @@ class CTLModel(ASRModel):
         elif loss_att is None:
             loss = loss_ctc
         else:
-            loss = self.ctc_weight * loss_ctc[0] + (1 -
-                                                    self.ctc_weight) * loss_att
+            loss = self.ctc_weight * loss_ctc + (1 -
+                                                 self.ctc_weight) * loss_att
         return loss, encoder_out, encoder_out_lens, encoder_mask
 
     def forward_chunk(
@@ -187,8 +187,8 @@ class CTLModel(ASRModel):
 
         # 2b. CTC branch
         if self.ctc_weight != 0.0:
-            loss_ctc = self.ctc(encoder_out, encoder_out_lens, text,
-                                text_lengths)
+            loss_ctc, _ = self.ctc(encoder_out, encoder_out_lens, text,
+                                   text_lengths)
         else:
             loss_ctc = None
 
@@ -197,8 +197,8 @@ class CTLModel(ASRModel):
         elif loss_att is None:
             loss = loss_ctc
         else:
-            loss = self.ctc_weight * loss_ctc[0] + (1 -
-                                                    self.ctc_weight) * loss_att
+            loss = self.ctc_weight * loss_ctc + (1 -
+                                                 self.ctc_weight) * loss_att
         return loss, encoder_out, encoder_out_lens, encoder_mask
 
     def sample_negatives(self, y, num, padding_count=0, speech_lengths=None):
