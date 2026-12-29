@@ -29,6 +29,10 @@ def encode(encoder, feats):
         'causal': True
     },
     {
+        'time_reduction_layer_type': 'conv2d',
+        'cnn_norm_type': 'layer_norm'
+    },
+    {
         'reduce_idx': None,
         'recover_idx': None
     },

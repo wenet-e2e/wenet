@@ -223,7 +223,8 @@ class TimeReductionLayer2D(nn.Module):
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         xs = xs.masked_fill(mask_pad.transpose(1, 2).eq(0), 0.0)
         xs = xs.unsqueeze(2)
-        padding1 = self.kernel_size - self.stride
+        # an odd length also gets its last frame from the convolution
+        padding1 = self.kernel_size - 1
         xs = F.pad(xs, (0, 0, 0, 0, 0, padding1, 0, 0),
                    mode='constant',
                    value=0.)
