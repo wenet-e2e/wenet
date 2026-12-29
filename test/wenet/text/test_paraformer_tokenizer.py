@@ -1,4 +1,5 @@
 import pytest
+
 from wenet.utils.init_tokenizer import init_tokenizer
 
 
@@ -90,3 +91,22 @@ def test_consistency(paraformer_tokenizer):
     text = "paraformer powered by wenet,太棒了"
     assert text == paraformer_tokenizer.tokens2text(
         paraformer_tokenizer.tokenize(text)[0])
+
+
+@pytest.mark.parametrize("text", ["365", "911", "b2b", "一年365天", "打911好"])
+def test_consistency_split_digits(paraformer_tokenizer, text):
+    tokens = paraformer_tokenizer.text2tokens(text)
+    assert any('@@' in token for token in tokens)
+    assert text == paraformer_tokenizer.tokens2text(tokens)
+
+
+@pytest.mark.parametrize("tokens, text", [
+    (['hel@@'], 'hel'),
+    (['ok', 'hel@@'], 'ok hel'),
+    (['你', 'hel@@', '<eos>'], '你hel'),
+    (['hel@@', '你', '好', 'world'], 'hel你好world'),
+    (['hel@@', '<unk>', 'world'], 'hel<unk>world'),
+    (['hel@@', 'lo', 'wor@@', 'ld', '你'], 'hello world你'),
+])
+def test_unfinished_word(paraformer_tokenizer, tokens, text):
+    assert text == paraformer_tokenizer.tokens2text(tokens)

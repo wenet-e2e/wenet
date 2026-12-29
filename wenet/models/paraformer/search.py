@@ -67,8 +67,9 @@ def paraformer_beautify_result(tokens: List[str]) -> str:
         else:
             middle_lists.append(token)
 
-    # all chinese characters
-    if _isAllChinese(middle_lists):
+    # all chinese characters, a split number such as ['3@@', '5'] is not
+    if _isAllChinese(middle_lists) and not any('@@' in ch
+                                               for ch in middle_lists):
         for _, ch in enumerate(middle_lists):
             word_lists.append(ch.replace(' ', ''))
 
@@ -90,14 +91,18 @@ def paraformer_beautify_result(tokens: List[str]) -> str:
         alpha_blank = False
         for _, ch in enumerate(middle_lists):
             word = ''
-            if _isAllChinese(ch):
+            # an open "@@" word ends before a token that is not alphabetic
+            if word_item and '@@' not in ch and not _isAllAlpha(ch):
+                word_lists.append(word_item)
+                word_item = ''
+            if '@@' in ch:
+                word = ch.replace('@@', '')
+                word_item += word
+                alpha_blank = False
+            elif _isAllChinese(ch):
                 if alpha_blank is True:
                     word_lists.pop()
                 word_lists.append(ch)
-                alpha_blank = False
-            elif '@@' in ch:
-                word = ch.replace('@@', '')
-                word_item += word
                 alpha_blank = False
             elif _isAllAlpha(ch):
                 word_item += ch
@@ -108,6 +113,9 @@ def paraformer_beautify_result(tokens: List[str]) -> str:
             else:
                 word_lists.append(ch)
                 alpha_blank = False
+
+    # keep a word whose last token is still an "@@" piece
+    word_lists.append(word_item)
     return ''.join(word_lists).strip()
 
 
