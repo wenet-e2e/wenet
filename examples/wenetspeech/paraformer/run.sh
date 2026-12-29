@@ -145,10 +145,10 @@ if [ ${stage} -le 2 ] && [ ${stop_stage} -ge 2 ]; then
   reverse_weight=0.0
   blank_penalty=0.0
   base=$(basename $decode_checkpoint)
-  result_dir=$dir/${testset}_${base}_chunk${decoding_chunk_size}_ctc${ctc_weight}_reverse${reverse_weight}_blankpenalty${blank_penalty}
   for testset in ${test_sets} ${dev_set}; do
   {
-    pthon wenet/bin/recognize.py --gpu 0 \
+    result_dir=$dir/${testset}_${base}_chunk${decoding_chunk_size}_ctc${ctc_weight}_reverse${reverse_weight}_blankpenalty${blank_penalty}
+    python wenet/bin/recognize.py --gpu 0 \
       --modes $decode_modes \
       --config $dir/train.yaml \
       --data_type $data_type \
@@ -160,10 +160,10 @@ if [ ${stage} -le 2 ] && [ ${stop_stage} -ge 2 ]; then
       --ctc_weight $ctc_weight \
       --reverse_weight $reverse_weight \
       --result_dir $result_dir \
-      ${decoding_chunk_size:+--decoding_chunk_size $decoding_chunk_size}
+      ${decoding_chunk_size:+--decoding_chunk_size $decoding_chunk_size} || exit 1
     for mode in ${decode_modes}; do
       python tools/compute-wer.py --char=1 --v=1 \
-        data/test/text $dir/$mode/text > $dir/$mode/wer
+        data/$testset/text $result_dir/$mode/text > $result_dir/$mode/wer || exit 1
     done
   }
   done
