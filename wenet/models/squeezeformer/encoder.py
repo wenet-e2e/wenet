@@ -241,7 +241,8 @@ class SqueezeformerEncoder(nn.Module):
 
         if self.final_proj is not None:
             xs = self.final_proj(xs)
-        return xs, masks
+        # shorter than masks if the time reduction is not recovered
+        return xs, mask_pad
 
     def check_ascending_list(self):
         if self.reduce_idx is not None:
@@ -451,6 +452,8 @@ class SqueezeformerEncoder(nn.Module):
         outputs = []
         offset = 0
         required_cache_size = decoding_chunk_size * num_decoding_left_chunks
+        # the offset counts frames before the time reduction
+        factor = self.calculate_downsampling_factor(len(self.encoders) - 1)
 
         # Feed forward overlap input step by step
         for cur in range(0, num_frames - context + 1, stride):
@@ -461,7 +464,7 @@ class SqueezeformerEncoder(nn.Module):
                     chunk_xs, offset, required_cache_size,
                     att_cache, cnn_cache)
             outputs.append(y)
-            offset += y.size(1)
+            offset += y.size(1) * factor
         ys = torch.cat(outputs, 1)
         masks = torch.ones((1, 1, ys.size(1)),
                            device=ys.device,
