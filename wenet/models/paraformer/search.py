@@ -89,8 +89,14 @@ def paraformer_beautify_result(tokens: List[str]) -> str:
     # mix characters
     else:
         alpha_blank = False
+        after_number = False
         for _, ch in enumerate(middle_lists):
             word = ''
+            # a number and the word after it are separate words
+            if after_number and ch[:1].isalpha() and _isAllAlpha(
+                    ch.replace('@@', '')):
+                word_lists.append(' ')
+            after_number = ch.isdigit()
             # an open "@@" word ends before a token that is not alphabetic
             if word_item and '@@' not in ch and not _isAllAlpha(ch):
                 word_lists.append(word_item)
@@ -100,7 +106,7 @@ def paraformer_beautify_result(tokens: List[str]) -> str:
                 word_item += word
                 alpha_blank = False
             elif _isAllChinese(ch):
-                if alpha_blank is True:
+                if alpha_blank is True and not ch.isdigit():
                     word_lists.pop()
                 word_lists.append(ch)
                 alpha_blank = False
