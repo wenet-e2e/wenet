@@ -20,6 +20,23 @@ def test_blank_symbol_lines_do_not_stall(tmp_path):
     assert tokenize(tmp_path, "utt A[+]B", "\n[+]\n  \n") == "utt A [+] B"
 
 
+@pytest.mark.parametrize("line, symbols", [
+    ("\ufeffutt A[NOISE]B", "[NOISE]\n"),
+    ("utt A[NOISE]B", "\ufeff[NOISE]\n"),
+])
+def test_utf8_bom_in_stdin_or_symbols(tmp_path, line, symbols):
+    assert tokenize(tmp_path, line, symbols) == "utt A [NOISE] B"
+
+
+def test_utf8_bom_in_text_file(tmp_path):
+    path = tmp_path / "text"
+    path.write_text("utt1 AB\nutt2 CD\n", encoding="utf-8-sig")
+    output = subprocess.check_output([
+        sys.executable, str(ROOT / "tools/text2token.py"), "-s", "1", str(path)
+    ], timeout=5)
+    assert output.decode("utf-8").splitlines() == ["utt1 A B", "utt2 C D"]
+
+
 @pytest.mark.parametrize("size, expected",
                          [(1, "utt A [x] B"), (2, "utt A[x] B")])
 def test_symbol_consumes_one_character_slot(tmp_path, size, expected):

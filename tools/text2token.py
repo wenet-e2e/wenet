@@ -79,7 +79,7 @@ def main():
 
     symbols = set()
     if args.non_lang_syms is not None:
-        with codecs.open(args.non_lang_syms, 'r', encoding="utf-8") as f:
+        with codecs.open(args.non_lang_syms, 'r', encoding="utf-8-sig") as f:
             symbols = {line.rstrip() for line in f if line.strip()}
     # Capture whole symbols without splitting them into ordinary characters.
     pattern = None
@@ -93,9 +93,9 @@ def main():
         sp.load(args.bpe_model)
 
     if args.text:
-        f = codecs.open(args.text, encoding="utf-8")
+        f = codecs.open(args.text, encoding="utf-8-sig")
     else:
-        f = codecs.getreader("utf-8")(
+        f = codecs.getreader("utf-8-sig")(
             sys.stdin if is_python2 else sys.stdin.buffer)
 
     sys.stdout = codecs.getwriter("utf-8")(
