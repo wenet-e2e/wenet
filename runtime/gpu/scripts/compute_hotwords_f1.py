@@ -14,6 +14,12 @@ python compute_hotwords_f1.py \
     --hotword="data/hotwords.yaml"
 """
 
+import argparse
+import os
+from collections.abc import MutableMapping
+
+import yaml
+
 
 def _sorted_iteritems(d):
     return sorted(d.items())
@@ -29,16 +35,6 @@ def _iterkeys(d):
 
 _basestring = str
 _SENTINEL = object()
-
-import collections
-try:
-    collectionsAbc = collections.abc
-except AttributeError:
-    collectionsAbc = collections
-
-import argparse
-import os
-import yaml
 
 
 class _Node(object):
@@ -164,7 +160,7 @@ class _Node(object):
                 stack[-1].value = next(state)
 
 
-class CharTrie(collectionsAbc.MutableMapping):
+class CharTrie(MutableMapping):
     """A trie implementation with dict interface plus some extensions.
     """
 
@@ -493,11 +489,10 @@ def trie_ner(text, ctrie, lower=True):
 def read_scp(fn):
     with open(fn, 'r', encoding="utf-8") as fp:
         for line in fp:
-            line_split = line.strip().split("\t", 1)
-            if len(line_split) != 2:
-                continue
-            utt, text = line_split
-            yield utt, text
+            # Split before stripping so an empty hypothesis keeps its utterance.
+            utt, sep, text = line.lstrip().partition("\t")
+            if sep:
+                yield utt, text.rstrip()
 
 
 def read_hotwords(fn):
@@ -525,6 +520,10 @@ def cal_f1(ner_dict_pred, ner_dict_label):
             recall_dict["labelcount"] += 1
             if w in pred_ners:
                 recall_dict["correct"] += 1
+
+    # No overlap includes the cases where either side has no hotwords.
+    if not acc_dict["correct"]:
+        return 0.0, 0.0, 0.0
 
     acc = acc_dict["correct"] / acc_dict["predcount"]
     recall = recall_dict["correct"] / recall_dict["labelcount"]
