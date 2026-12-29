@@ -22,8 +22,10 @@ References:
 """
 
 from typing import Tuple
+
 import torch
 import torch.nn as nn
+
 from wenet.utils.class_utils import WENET_ACTIVATION_CLASSES
 
 
@@ -84,7 +86,10 @@ class ConvolutionalSpatialGatingUnit(torch.nn.Module):
             torch.nn.init.ones_(self.linear.bias)
 
     def forward(
-        self, x: torch.Tensor, cache: torch.Tensor = torch.zeros((0, 0, 0))
+        self,
+        x: torch.Tensor,
+        cache: torch.Tensor = torch.zeros((0, 0, 0)),
+        mask_pad: torch.Tensor = torch.ones((0, 0, 0), dtype=torch.bool),
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Forward method
 
@@ -93,6 +98,8 @@ class ConvolutionalSpatialGatingUnit(torch.nn.Module):
             cache (torch.Tensor): left context cache, it is only
                 used in causal convolution (#batch, channels, cache_t),
                 (0, 0, 0) meas fake cache.
+            mask_pad (torch.Tensor): used for batch padding (#batch, 1, time),
+                (0, 0, 0) means fake mask.
 
         Returns:
             out (torch.Tensor): (batch, time, channels/2)
@@ -121,7 +128,10 @@ class ConvolutionalSpatialGatingUnit(torch.nn.Module):
 
         x_g = x_g.transpose(1, 2)
         x_g = self.norm(x_g)  # (N, T, D/2)
-        x_g = self.conv(x_g.transpose(1, 2)).transpose(1, 2)  # (N, T, D/2)
+        x_g = x_g.transpose(1, 2)
+        if self.lorder == 0 and mask_pad.size(2) > 0:
+            x_g = x_g.masked_fill(mask_pad.eq(0), 0.0)
+        x_g = self.conv(x_g).transpose(1, 2)  # (N, T, D/2)
         if self.linear is not None:
             x_g = self.linear(x_g)
 
@@ -169,7 +179,7 @@ class ConvolutionalGatingMLP(torch.nn.Module):
         Args:
             x (torch.Tensor): (batch, time, channels)
             mask_pad (torch.Tensor): used for batch padding (#batch, 1, time),
-                (0, 0, 0) means fake mask. Not used yet
+                (0, 0, 0) means fake mask.
             cache (torch.Tensor): left context cache, it is only
                 used in causal convolution (#batch, channels, cache_t),
                 (0, 0, 0) meas fake cache.
@@ -184,7 +194,7 @@ class ConvolutionalGatingMLP(torch.nn.Module):
         xs_pad = self.channel_proj1(xs_pad)
 
         # linear_units -> linear_units/2
-        xs_pad, new_cnn_cache = self.csgu(xs_pad, cache)
+        xs_pad, new_cnn_cache = self.csgu(xs_pad, cache, mask)
 
         # linear_units/2 -> size
         xs_pad = self.channel_proj2(xs_pad)

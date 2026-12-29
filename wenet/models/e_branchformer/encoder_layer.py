@@ -162,6 +162,8 @@ class EBranchformerEncoderLayer(torch.nn.Module):
             assert x_tmp.size(2) > self.lorder
             new_cnn_cache = self._join_cnn_cache(new_cnn_cache,
                                                  x_tmp[:, :, -self.lorder:])
+        elif mask_pad.size(2) > 0:
+            x_tmp = x_tmp.masked_fill(mask_pad.eq(0), 0.0)
         x_tmp = self.depthwise_conv_fusion(x_tmp)
         x_tmp = x_tmp.transpose(1, 2)
         x = x + stoch_layer_coeff * self.dropout(

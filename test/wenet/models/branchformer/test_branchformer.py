@@ -88,3 +88,29 @@ def test_encoder_forward_chunk_jit(branches):
             for a, b in zip(*outs):
                 torch.testing.assert_close(a, b)
             caches = [out[1:] for out in outs]
+
+
+@pytest.mark.parametrize("conf", [
+    dict(merge_method="concat"),
+    dict(merge_method="fixed_ave"),
+    dict(merge_method="learned_ave"),
+    dict(use_attn=False),
+])
+def test_encoder_output_does_not_depend_on_the_batch(conf):
+    encoder = _encoder(causal=False, **conf).eval()
+    # Non-zero LayerNorm bias ensures masking before csgu.norm is not enough.
+    with torch.no_grad():
+        for layer in encoder.encoders:
+            if layer.cgmlp is not None:
+                layer.cgmlp.csgu.norm.bias.fill_(0.5)
+    feats = [torch.randn(length, 80) for length in (57, 83, 124)]
+    padded = torch.nn.utils.rnn.pad_sequence(feats, batch_first=True)
+    lengths = torch.tensor([len(f) for f in feats])
+    with torch.no_grad():
+        batched, masks = encoder(padded, lengths)
+        for output, mask, feat in zip(batched, masks, feats):
+            alone, _ = encoder(feat.unsqueeze(0), torch.tensor([len(feat)]))
+            torch.testing.assert_close(output[mask[0]],
+                                       alone[0],
+                                       rtol=1e-4,
+                                       atol=1e-5)
