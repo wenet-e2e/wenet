@@ -12,7 +12,7 @@ def basic_greedy_search(
     # fake padding
     padding = torch.zeros(1, 1).to(encoder_out.device)
     # sos
-    pred_input_step = torch.tensor([model.blank]).reshape(1, 1)
+    pred_input_step = torch.tensor([[model.blank]], device=encoder_out.device)
     cache = model.predictor.init_state(1,
                                        method="zero",
                                        device=encoder_out.device)

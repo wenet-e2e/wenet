@@ -24,12 +24,13 @@ import yaml
 from torch.utils.data import DataLoader
 
 from wenet.dataset.dataset import Dataset
+from wenet.utils.common import \
+    TORCH_NPU_AVAILABLE  # noqa just ensure to check torch-npu
 from wenet.utils.config import override_config
-from wenet.utils.init_model import init_model
-from wenet.utils.init_tokenizer import init_tokenizer
 from wenet.utils.context_graph import ContextGraph
 from wenet.utils.ctc_utils import get_blank_id
-from wenet.utils.common import TORCH_NPU_AVAILABLE  # noqa just ensure to check torch-npu
+from wenet.utils.init_model import init_model
+from wenet.utils.init_tokenizer import init_tokenizer
 
 
 def get_args():
@@ -264,7 +265,15 @@ def main():
     _, blank_id = get_blank_id(configs, tokenizer.symbol_table)
     logging.info("blank_id is {}".format(blank_id))
 
-    # TODO(Dinghao Zhou): Support RNN-T related decoding
+    rnnt_conf = {}
+    if configs['model'] == 'transducer':
+        rnnt_conf = {
+            'attn_weight': args.attn_weight,
+            'transducer_weight': args.transducer_weight,
+            'search_ctc_weight': args.search_ctc_weight,
+            'search_transducer_weight': args.search_transducer_weight,
+        }
+
     # TODO(Lv Xiang): Support k2 related decoding
     # TODO(Kaixun Huang): Support context graph
     files = {}
@@ -300,7 +309,8 @@ def main():
                     blank_id=blank_id,
                     blank_penalty=args.blank_penalty,
                     length_penalty=args.length_penalty,
-                    infos=infos)
+                    infos=infos,
+                    **rnnt_conf)
                 for i, key in enumerate(keys):
                     for mode, hyps in results.items():
                         tokens = hyps[i].tokens
