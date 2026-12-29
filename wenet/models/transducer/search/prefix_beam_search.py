@@ -134,8 +134,8 @@ class PrefixBeamSearch():
                 for t in range(len(fusion_A)):
                     # notice: A_ can not fusion with A
                     if s1.hyp == fusion_A[t].hyp:
-                        fusion_A[t].score = log_add(
-                            [fusion_A[t].score, s1.score])
+                        fusion_A[t].score = log_add(fusion_A[t].score,
+                                                    s1.score)
                         if_do_append = False
                         break
                 if if_do_append:
