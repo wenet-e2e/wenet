@@ -24,12 +24,13 @@ import yaml
 from torch.utils.data import DataLoader
 
 from wenet.dataset.dataset import Dataset
+from wenet.utils.common import \
+    TORCH_NPU_AVAILABLE  # noqa just ensure to check torch-npu
 from wenet.utils.config import override_config
-from wenet.utils.init_model import init_model
-from wenet.utils.init_tokenizer import init_tokenizer
 from wenet.utils.context_graph import ContextGraph
 from wenet.utils.ctc_utils import get_blank_id
-from wenet.utils.common import TORCH_NPU_AVAILABLE  # noqa just ensure to check torch-npu
+from wenet.utils.init_model import init_model
+from wenet.utils.init_tokenizer import init_tokenizer
 
 
 def get_args():
