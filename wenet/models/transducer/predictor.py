@@ -1,4 +1,4 @@
-from typing import List, Optional, Tuple
+from typing import Final, List, Optional, Tuple
 
 import torch
 from torch import nn
@@ -59,6 +59,10 @@ class PredictorBase(torch.nn.Module):
 
 class RNNPredictor(PredictorBase):
 
+    # Only an lstm has a cell state (state_c). It is a constant, so torchscript
+    # compiles just the matching branch in _forward_rnn.
+    is_lstm: Final[bool]
+
     def __init__(self,
                  voca_size: int,
                  embed_size: int,
@@ -85,10 +89,23 @@ class RNNPredictor(PredictorBase):
                                                bias=bias,
                                                batch_first=True,
                                                dropout=dropout)
+        self.is_lstm = rnn_type == 'lstm'
         self.projection = nn.Linear(hidden_size, output_size)
 
     def output_size(self):
         return self._output_size
+
+    def _forward_rnn(
+        self, embed: torch.Tensor, state_m: torch.Tensor, state_c: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        if self.is_lstm:
+            out, (m, c) = self.rnn(embed, (state_m, state_c))
+        else:
+            # rnn and gru have no cell state, keep state_c as it is so that
+            # the cache is the same list of two tensors for every rnn_type
+            out, m = self.rnn(embed, state_m)
+            c = state_c
+        return out, m, c
 
     def forward(
         self,
@@ -108,15 +125,13 @@ class RNNPredictor(PredictorBase):
         # NOTE(Mddct): we don't use pack input format
         embed = self.embed(input)  # [batch, max_time, emb_size]
         embed = self.dropout(embed)
-        states: Optional[Tuple[torch.Tensor, torch.Tensor]] = None
         if cache is None:
             state = self.init_state(batch_size=input.size(0),
                                     device=input.device)
-            states = (state[0], state[1])
         else:
             assert len(cache) == 2
-            states = (cache[0], cache[1])
-        out, (m, c) = self.rnn(embed, states)
+            state = cache
+        out, m, c = self._forward_rnn(embed, state[0], state[1])
         out = self.projection(out)
 
         # NOTE(Mddct): Although we don't use staate in transducer
@@ -197,7 +212,7 @@ class RNNPredictor(PredictorBase):
         state_m, state_c = cache[0], cache[1]
         embed = self.embed(input)  # [batch, 1, emb_size]
         embed = self.dropout(embed)
-        out, (m, c) = self.rnn(embed, (state_m, state_c))
+        out, m, c = self._forward_rnn(embed, state_m, state_c)
 
         out = self.projection(out)
         m = ApplyPadding(m, padding.unsqueeze(0), state_m)
