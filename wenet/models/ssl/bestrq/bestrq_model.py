@@ -272,9 +272,11 @@ class BestRQModel(torch.nn.Module):
         stack_input = stack_input * stack_mask.unsqueeze(2)
         mean = stack_input.sum(1, keepdim=True) / stack_mask.sum(
             dim=1, keepdim=True).unsqueeze(1)
-        std = torch.sqrt(((stack_input - mean)**2).sum(dim=1, keepdim=True) /
+        # mask again, padded frames are -mean here and would count in std
+        diff = (stack_input - mean) * stack_mask.unsqueeze(2)
+        std = torch.sqrt((diff**2).sum(dim=1, keepdim=True) /
                          stack_mask.sum(dim=1, keepdim=True).unsqueeze(1))
-        norm_stack_input = (stack_input - mean) / (std + 1e-5)
+        norm_stack_input = diff / (std + 1e-5)
         return norm_stack_input
 
     def _compute_loss(self, input: torch.Tensor, target: torch.Tensor,
