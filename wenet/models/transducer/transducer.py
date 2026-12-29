@@ -335,12 +335,15 @@ class Transducer(ASRModel):
                 decoding_chunk_size=decoding_chunk_size,
                 num_decoding_left_chunks=num_decoding_left_chunks,
                 simulate_streaming=simulate_streaming)
+            encoder_lens = encoder_mask.squeeze(1).sum(1)
             result = ctc_prefix_beam_search(self.ctc_logprobs(encoder_out),
-                                            encoder_mask.squeeze(1).sum(1),
+                                            encoder_lens,
                                             beam_size,
                                             blank_id=self.blank)[0]
             beam_score = result.nbest_scores
             hyps = result.nbest
+            # Both rescorers use an all-ones mask for this single utterance.
+            encoder_out = encoder_out[:, :encoder_lens[0], :]
         assert len(hyps) == beam_size
 
         # build hyps and encoder output

@@ -40,16 +40,18 @@ CONFIGS = dict(
 )
 
 
-@pytest.mark.parametrize("chunks", [
-    dict(),
-    dict(decoding_chunk_size=8, num_decoding_left_chunks=2),
-    dict(decoding_chunk_size=8, simulate_streaming=True),
+@pytest.mark.parametrize("seed,length,chunks", [
+    (777, 131, dict()),
+    (777, 131, dict(decoding_chunk_size=8, num_decoding_left_chunks=2)),
+    (777, 131, dict(decoding_chunk_size=8, simulate_streaming=True)),
+    (981, 67, dict()),
 ])
-def test_ctc_attention_rescoring(chunks):
-    torch.manual_seed(777)
+def test_ctc_attention_rescoring(seed, length, chunks):
+    torch.manual_seed(seed)
     model, _ = init_model(SimpleNamespace(), CONFIGS)
     model.eval()
-    speech, speech_lengths = torch.randn(1, 131, 80), torch.tensor([131])
+    speech, speech_lengths = torch.randn(1, 131, 80), torch.tensor([length])
+    speech[:, length:] = 0
     # without a transducer score, it is the same as the rescoring of the
     # hybrid ctc/attention model
     expected = model.decode(['attention_rescoring'],
