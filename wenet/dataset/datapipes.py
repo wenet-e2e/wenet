@@ -27,6 +27,7 @@ from torch.utils.data.datapipes.iter import Mapper
 from torch.utils.data.datapipes.iter.sharding import (
     SHARDING_PRIORITIES, ShardingFilterIterDataPipe)
 from torch.utils.data.datapipes.utils.common import _check_unpickable_fn
+from torch.utils.data.graph_settings import apply_random_seed
 
 from wenet.dataset.processor import parse_url
 
@@ -263,13 +264,26 @@ class RepeatDatapipe(IterDataPipe):
         super().__init__()
         self.dp = dataset
         self.count = count
+        self._seed = None
+
+    def set_seed(self, seed: int):
+        # Called by the DataLoader with the same seed in all ranks and workers
+        self._seed = seed
+        return self
 
     def __iter__(self):
         if self.count == 1:
             yield from self.dp
             return
+        rng = None
+        if self._seed is not None:
+            rng = torch.Generator().manual_seed(self._seed)
         i = 0
         while self.count < 0 or i < self.count:
+            # The DataLoader only seeds the first cycle. Later ones need the
+            # same order in all ranks and workers too, as sharding comes after.
+            if i > 0 and rng is not None:
+                apply_random_seed(self.dp, rng)
             for elem in self.dp:
                 new_elem = copy.copy(elem)
                 yield new_elem

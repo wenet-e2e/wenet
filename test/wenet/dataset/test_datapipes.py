@@ -230,6 +230,25 @@ def test_repeat():
     all(h == r for h, r in zip(result, expected))
 
 
+def test_repeat_shuffle_with_workers(tmp_path):
+    data_list = tmp_path / 'data.list'
+    data_list.write_text(''.join('{}\n'.format(i) for i in range(100)))
+    cycle = 3
+    dataset = WenetRawDatasetSource(str(data_list), shuffle=True, cycle=cycle)
+    generator = torch.Generator()
+    generator.manual_seed(777)
+    dataloader = torch.utils.data.DataLoader(dataset,
+                                             batch_size=None,
+                                             num_workers=2,
+                                             generator=generator)
+    result = [int(d['line']) for d in dataloader]
+    cycles = [result[i:i + 100] for i in range(0, len(result), 100)]
+    assert len(cycles) == cycle
+    # Every line once per cycle, in a new order each time
+    assert all(sorted(c) == list(range(100)) for c in cycles)
+    assert cycles[0] != cycles[1] != cycles[2]
+
+
 def test_interleave():
     dataset_1 = IterableWrapper(range(10))
     dataset_2 = IterableWrapper(range(20, 30, 2))
