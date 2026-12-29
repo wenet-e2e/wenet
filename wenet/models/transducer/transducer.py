@@ -13,7 +13,8 @@ from wenet.models.transformer.ctc import CTC
 from wenet.models.transformer.decoder import (BiTransformerDecoder,
                                               TransformerDecoder)
 from wenet.models.transformer.label_smoothing_loss import LabelSmoothingLoss
-from wenet.models.transformer.search import ctc_prefix_beam_search
+from wenet.models.transformer.search import (DecodeResult,
+                                             ctc_prefix_beam_search)
 from wenet.utils.common import (IGNORE_ID, TORCH_NPU_AVAILABLE, add_blank,
                                 add_sos_eos, reverse_pad_list)
 
@@ -153,6 +154,90 @@ class Transducer(ASRModel):
             'loss_rnnt': loss_rnnt,
             'th_accuracy': acc_att,
         }
+
+    def decode(
+        self,
+        methods: List[str],
+        speech: torch.Tensor,
+        speech_lengths: torch.Tensor,
+        beam_size: int = 1,
+        decoding_chunk_size: int = -1,
+        num_decoding_left_chunks: int = -1,
+        ctc_weight: float = 0.0,
+        simulate_streaming: bool = False,
+        reverse_weight: float = 0.0,
+        attn_weight: float = 0.0,
+        transducer_weight: float = 0.0,
+        search_ctc_weight: float = 0.3,
+        search_transducer_weight: float = 0.7,
+        **kwargs,
+    ) -> Dict[str, List[DecodeResult]]:
+        """ Decode input speech
+
+        Args:
+            methods:(List[str]): the methods of ASRModel.decode and
+                   * rnnt_greedy_search
+                   * rnnt_beam_search
+                   * rnnt_beam_attn_rescoring
+                   * ctc_beam_td_attn_rescoring
+            attn_weight, transducer_weight, search_ctc_weight,
+            search_transducer_weight: see transducer_attention_rescoring
+            kwargs: arguments of ASRModel.decode only
+
+        Returns: dict results of all decoding methods
+        """
+        chunk_conf = {
+            'decoding_chunk_size': decoding_chunk_size,
+            'num_decoding_left_chunks': num_decoding_left_chunks,
+            'simulate_streaming': simulate_streaming,
+        }
+        rnnt_methods = ('rnnt_greedy_search', 'rnnt_beam_search',
+                        'rnnt_beam_attn_rescoring',
+                        'ctc_beam_td_attn_rescoring')
+        results = {}
+        if any(method not in rnnt_methods for method in methods):
+            results = super().decode(methods,
+                                     speech,
+                                     speech_lengths,
+                                     beam_size,
+                                     ctc_weight=ctc_weight,
+                                     reverse_weight=reverse_weight,
+                                     **chunk_conf,
+                                     **kwargs)
+        for method in methods:
+            if method not in rnnt_methods:
+                continue
+            results[method] = []
+            # The RNN-T searches only support batch_size=1
+            for xs, xs_len in zip(speech, speech_lengths):
+                xs, xs_len = xs[None, :xs_len], xs_len[None]
+                if method == 'rnnt_greedy_search':
+                    hyp = self.greedy_search(xs, xs_len, **chunk_conf)[0]
+                    score = 0.0
+                elif method == 'rnnt_beam_search':
+                    hyp, score = self.beam_search(
+                        xs,
+                        xs_len,
+                        beam_size=beam_size,
+                        ctc_weight=search_ctc_weight,
+                        transducer_weight=search_transducer_weight,
+                        **chunk_conf)
+                else:
+                    hyp, score = self.transducer_attention_rescoring(
+                        xs,
+                        xs_len,
+                        beam_size,
+                        reverse_weight=reverse_weight,
+                        ctc_weight=ctc_weight,
+                        attn_weight=attn_weight,
+                        transducer_weight=transducer_weight,
+                        search_ctc_weight=search_ctc_weight,
+                        search_transducer_weight=search_transducer_weight,
+                        beam_search_type='transducer'
+                        if method == 'rnnt_beam_attn_rescoring' else 'ctc',
+                        **chunk_conf)
+                results[method].append(DecodeResult(hyp, float(score)))
+        return results
 
     def init_bs(self):
         if self.bs is None:

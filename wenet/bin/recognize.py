@@ -264,7 +264,15 @@ def main():
     _, blank_id = get_blank_id(configs, tokenizer.symbol_table)
     logging.info("blank_id is {}".format(blank_id))
 
-    # TODO(Dinghao Zhou): Support RNN-T related decoding
+    rnnt_conf = {}
+    if configs['model'] == 'transducer':
+        rnnt_conf = {
+            'attn_weight': args.attn_weight,
+            'transducer_weight': args.transducer_weight,
+            'search_ctc_weight': args.search_ctc_weight,
+            'search_transducer_weight': args.search_transducer_weight,
+        }
+
     # TODO(Lv Xiang): Support k2 related decoding
     # TODO(Kaixun Huang): Support context graph
     files = {}
@@ -300,7 +308,8 @@ def main():
                     blank_id=blank_id,
                     blank_penalty=args.blank_penalty,
                     length_penalty=args.length_penalty,
-                    infos=infos)
+                    infos=infos,
+                    **rnnt_conf)
                 for i, key in enumerate(keys):
                     for mode, hyps in results.items():
                         tokens = hyps[i].tokens
