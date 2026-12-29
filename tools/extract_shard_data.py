@@ -64,8 +64,9 @@ class AudioIterableDataset(IterableDataset):
                     stream = open(url2pathname(pr.path), "rb")
                 # network file, such as HTTP(HDFS/OSS/S3)/HTTPS/SCP
                 else:
-                    cmd = f"wget -q -O - {url}"
-                    process = Popen(cmd, shell=True, stdout=PIPE)
+                    # No shell: it would cut a presigned url at the first '&'
+                    cmd = ["wget", "-q", "-O", "-", url]
+                    process = Popen(cmd, stdout=PIPE)
                     sample.update(process=process)
                     stream = process.stdout
                 sample.update(stream=stream)

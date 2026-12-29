@@ -89,6 +89,39 @@ def test_extract_text_with_spawn(tmp_path):
     assert output.read_text() == "utt hello\n"
 
 
+@pytest.mark.parametrize("mode", ["audio", "cmvn"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://bucket.example/shard-0.tar?X-Amz-Date=20261215&X-Amz-Signature=ab",
+        "http://host.example/data/shard 0.tar",
+    ],
+)
+def test_remote_url_is_one_argv_item(url, mode, monkeypatch):
+    from tools import compute_shard_cmvn_stats, extract_shard_data
+
+    module = compute_shard_cmvn_stats if mode == "cmvn" else extract_shard_data
+    if mode == "cmvn":
+        dataset = module.AudioIterableDataset("")
+    else:
+        dataset = module.AudioIterableDataset("", mode)
+
+    calls = []
+
+    class FakePopen:
+        def __init__(self, cmd, **kwargs):
+            calls.append((cmd, kwargs))
+            self.stdout = io.BytesIO()
+
+    monkeypatch.setattr(module, "Popen", FakePopen)
+    (sample,) = dataset.url_opener([{"src": url}])
+
+    cmd, kwargs = calls[0]
+    assert cmd == ["wget", "-q", "-O", "-", url]
+    assert not kwargs.get("shell", False)
+    assert sample["stream"] is sample["process"].stdout
+
+
 @pytest.mark.parametrize("mode", ["text", "duration", "audio", "cmvn", "dataset"])
 def test_read_shard_from_pipe(mode):
     from tools import compute_shard_cmvn_stats, extract_shard_data
