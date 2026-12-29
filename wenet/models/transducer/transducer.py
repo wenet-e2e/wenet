@@ -166,6 +166,7 @@ class Transducer(ASRModel):
         ctc_weight: float = 0.0,
         simulate_streaming: bool = False,
         reverse_weight: float = 0.0,
+        *args,
         attn_weight: float = 0.0,
         transducer_weight: float = 0.0,
         search_ctc_weight: float = 0.3,
@@ -182,7 +183,7 @@ class Transducer(ASRModel):
                    * ctc_beam_td_attn_rescoring
             attn_weight, transducer_weight, search_ctc_weight,
             search_transducer_weight: see transducer_attention_rescoring
-            kwargs: arguments of ASRModel.decode only
+            args, kwargs: remaining arguments of ASRModel.decode
 
         Returns: dict results of all decoding methods
         """
@@ -196,13 +197,10 @@ class Transducer(ASRModel):
                         'ctc_beam_td_attn_rescoring')
         results = {}
         if any(method not in rnnt_methods for method in methods):
-            results = super().decode(methods,
-                                     speech,
-                                     speech_lengths,
-                                     beam_size,
-                                     ctc_weight=ctc_weight,
-                                     reverse_weight=reverse_weight,
-                                     **chunk_conf,
+            results = super().decode(methods, speech, speech_lengths,
+                                     beam_size, decoding_chunk_size,
+                                     num_decoding_left_chunks, ctc_weight,
+                                     simulate_streaming, reverse_weight, *args,
                                      **kwargs)
         for method in methods:
             if method not in rnnt_methods:

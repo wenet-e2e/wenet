@@ -65,3 +65,14 @@ def test_rnnt_beam_search_weights(model):
                           search_transducer_weight=0.9)['rnnt_beam_search'][0]
     assert result.tokens == hyp
     assert result.score == pytest.approx(score)
+
+
+@torch.no_grad()
+def test_asr_positional_arguments(model):
+    speech, lengths = torch.randn(1, 60, 20), torch.tensor([60])
+    method = 'ctc_greedy_search'
+    expected = model.decode([method], speech, lengths, blank_id=1,
+                            blank_penalty=2.0)
+    result = model.decode([method], speech, lengths, 1, -1, -1, 0.0, False,
+                          0.0, None, 1, 2.0, 0.0, None)
+    assert result[method][0].tokens == expected[method][0].tokens
