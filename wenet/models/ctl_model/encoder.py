@@ -21,6 +21,7 @@ import torch
 
 from wenet.models.transformer.encoder import (ConformerEncoder,
                                               TransformerEncoder)
+from wenet.utils.common import mask_to_bias
 from wenet.utils.mask import make_pad_mask
 
 
@@ -87,8 +88,9 @@ class DualTransformerEncoder(TransformerEncoder):
             xs = self.global_cmvn(xs)
         xs, pos_emb, masks = self.embed(xs, masks)
         mask_pad = masks  # (B, 1, T/subsample_rate)
+        att_masks = mask_to_bias(masks, xs.dtype) if self.use_sdpa else masks
         for layer in self.encoders:
-            xs, masks, _, _ = layer(xs, masks, pos_emb, mask_pad)
+            xs, _, _, _ = layer(xs, att_masks, pos_emb, mask_pad)
         if self.normalize_before:
             xs = self.after_norm(xs)
         return xs, masks
@@ -166,8 +168,9 @@ class DualConformerEncoder(ConformerEncoder):
             xs = self.global_cmvn(xs)
         xs, pos_emb, masks = self.embed(xs, masks)
         mask_pad = masks  # (B, 1, T/subsample_rate)
+        att_masks = mask_to_bias(masks, xs.dtype) if self.use_sdpa else masks
         for layer in self.encoders:
-            xs, masks, _, _ = layer(xs, masks, pos_emb, mask_pad)
+            xs, _, _, _ = layer(xs, att_masks, pos_emb, mask_pad)
         if self.normalize_before:
             xs = self.after_norm(xs)
         return xs, masks
