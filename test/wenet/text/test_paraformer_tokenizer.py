@@ -100,6 +100,15 @@ def test_consistency_split_digits(paraformer_tokenizer, text):
     assert text == paraformer_tokenizer.tokens2text(tokens)
 
 
+@pytest.mark.parametrize("text", [
+    "365 days", "in 365 days", "5 days", "in 5 days", "in 5天", "一年365天",
+    "5 b2b", "b2b 5", "你好5 days好"
+])
+def test_consistency_number_and_word(paraformer_tokenizer, text):
+    tokens = paraformer_tokenizer.text2tokens(text)
+    assert text == paraformer_tokenizer.tokens2text(tokens)
+
+
 @pytest.mark.parametrize("tokens, text", [
     (['hel@@'], 'hel'),
     (['ok', 'hel@@'], 'ok hel'),
