@@ -126,9 +126,12 @@ if [ ${stage} -le 4 ] && [ ${stop_stage} -ge 4 ]; then
   num_gpus=$(echo $CUDA_VISIBLE_DEVICES | awk -F "," '{print NF}')
   # Use "nccl" if it works, otherwise use "gloo"
   dist_backend="nccl"
-  cmvn_opts=
-  $cmvn && cp data/${train_set}/global_cmvn $dir
-  $cmvn && cmvn_opts="--cmvn ${dir}/global_cmvn"
+  if $cmvn; then
+    cp data/${train_set}/global_cmvn "$dir" || exit 1
+    cmvn_override="cmvn_conf.cmvn_file $dir/global_cmvn"
+  else
+    cmvn_override="cmvn none"
+  fi
 
   # train.py rewrite $train_config to $dir/train.yaml with model input
   # and output dimension, and $dir/train.yaml will be used for inference
@@ -145,18 +148,18 @@ if [ ${stage} -le 4 ] && [ ${stop_stage} -ge 4 ]; then
       --train_engine ${train_engine} \
       --config $train_config \
       --data_type $data_type \
-      --symbol_table $dict \
-      --bpe_model $bpemodel.model \
+      --override_config "tokenizer_conf.symbol_table_path $dict" \
+      --override_config "tokenizer_conf.bpe_path $bpemodel.model" \
       --train_data data/$train_set/data.list \
       --cv_data data/dev/data.list \
       ${checkpoint:+--checkpoint $checkpoint} \
       --model_dir $dir \
       --ddp.dist_backend $dist_backend \
       --num_workers 1 \
-      $cmvn_opts \
+      --override_config "$cmvn_override" \
       --pin_memory \
       --deepspeed_config ${deepspeed_config} \
-      --deepspeed.save_states ${deepspeed_save_states}
+      --deepspeed.save_states ${deepspeed_save_states} || exit $?
 fi
 
 if [ ${stage} -le 5 ] && [ ${stop_stage} -ge 5 ]; then
@@ -231,4 +234,3 @@ if [ ${stage} -le 6 ] && [ ${stop_stage} -ge 6 ]; then
     --checkpoint $dir/avg_${average_num}.pt \
     --output_file $dir/final.zip
 fi
-
