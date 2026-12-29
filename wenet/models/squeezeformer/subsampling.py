@@ -91,7 +91,7 @@ class DepthwiseConv2dSubsampling4(BaseSubsampling):
         x = x.contiguous().view(b, t, c * f)
         x, pos_emb = self.pos_enc(x, offset)
         x = self.input_proj(x)
-        return x, pos_emb, x_mask[:, :, :-2:2][:, :, :-2:2]
+        return x, pos_emb, x_mask[:, :, 2::2][:, :, 2::2]
 
 
 class TimeReductionLayer1D(nn.Module):
