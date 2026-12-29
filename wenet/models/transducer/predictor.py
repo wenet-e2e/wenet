@@ -2,6 +2,7 @@ from typing import Final, List, Optional, Tuple
 
 import torch
 from torch import nn
+
 from wenet.utils.class_utils import WENET_ACTIVATION_CLASSES, WENET_RNN_CLASSES
 
 
