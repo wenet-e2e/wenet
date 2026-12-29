@@ -223,6 +223,16 @@ class GroupedRelPositionMultiHeadedAttention(MultiHeadedAttention):
             k = k[:, :, -time2:, :]
             v = v[:, :, -time2:, :]
 
+            if cache[0].size(0) == 0:
+                # The last group of an utterance may also contain padding from
+                # the batch. Set it to zero, the value used by pad4group.
+                padding = ~mask.any(dim=1)  # (batch, time2)
+                p = p.masked_fill(padding.unsqueeze(-1), 0.0)
+                padding = padding.unsqueeze(1).unsqueeze(-1)
+                q = q.masked_fill(padding, 0.0)
+                k = k.masked_fill(padding, 0.0)
+                v = v.masked_fill(padding, 0.0)
+
         # q k v p: (batch, head, time1, d_k)
         q, k, v, p, mask, padding_q = self.pad4group(q, k, v, p, mask,
                                                      self.group_size)

@@ -143,7 +143,16 @@ class StrideConformerEncoderLayer(nn.Module):
             #   pointwise_conv_layer does not change shape
             if self.pointwise_conv_layer is not None:
                 residual = residual.transpose(1, 2)
-                residual = self.pointwise_conv_layer(residual)
+                if mask_pad.size(2) > 0:
+                    # Average only the frames of the utterance, the last
+                    # window may also contain padding.
+                    residual = residual.masked_fill(~mask_pad, 0.0)
+                    residual = self.pointwise_conv_layer(residual)
+                    ratio = self.pointwise_conv_layer(
+                        mask_pad.to(residual.dtype))
+                    residual = residual / ratio.masked_fill(ratio == 0, 1.0)
+                else:
+                    residual = self.pointwise_conv_layer(residual)
                 residual = residual.transpose(1, 2)
                 assert residual.size(0) == x.size(0)
                 assert residual.size(1) == x.size(1)
