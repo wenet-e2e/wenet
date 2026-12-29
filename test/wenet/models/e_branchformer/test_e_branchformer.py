@@ -64,3 +64,39 @@ def test_encoder_forward_chunk_jit(cgmlp_conv_kernel, merge_conv_kernel):
             for a, b in zip(*outs):
                 torch.testing.assert_close(a, b)
             caches = [out[1:] for out in outs]
+
+
+@pytest.mark.parametrize("cgmlp_conv_kernel, merge_conv_kernel", [
+    (7, 3),
+    (1, 5),
+    (7, 31),
+])
+def test_encoder_output_does_not_depend_on_the_batch(cgmlp_conv_kernel,
+                                                     merge_conv_kernel):
+    torch.manual_seed(777)
+    encoder = EBranchformerEncoder(input_size=80,
+                                   output_size=32,
+                                   attention_heads=4,
+                                   linear_units=64,
+                                   cgmlp_linear_units=48,
+                                   cgmlp_conv_kernel=cgmlp_conv_kernel,
+                                   merge_conv_kernel=merge_conv_kernel,
+                                   num_blocks=2,
+                                   dropout_rate=0.0,
+                                   positional_dropout_rate=0.0,
+                                   attention_dropout_rate=0.0,
+                                   causal=False).eval()
+    with torch.no_grad():
+        for layer in encoder.encoders:
+            layer.cgmlp.csgu.norm.bias.fill_(0.5)
+    feats = [torch.randn(length, 80) for length in (57, 83, 124)]
+    padded = torch.nn.utils.rnn.pad_sequence(feats, batch_first=True)
+    lengths = torch.tensor([len(f) for f in feats])
+    with torch.no_grad():
+        batched, masks = encoder(padded, lengths)
+        for output, mask, feat in zip(batched, masks, feats):
+            alone, _ = encoder(feat.unsqueeze(0), torch.tensor([len(feat)]))
+            torch.testing.assert_close(output[mask[0]],
+                                       alone[0],
+                                       rtol=1e-4,
+                                       atol=1e-5)
