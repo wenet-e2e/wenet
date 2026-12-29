@@ -13,6 +13,7 @@ from wenet.models.transformer.ctc import CTC
 from wenet.models.transformer.decoder import (BiTransformerDecoder,
                                               TransformerDecoder)
 from wenet.models.transformer.label_smoothing_loss import LabelSmoothingLoss
+from wenet.models.transformer.search import ctc_prefix_beam_search
 from wenet.utils.common import (IGNORE_ID, TORCH_NPU_AVAILABLE, add_blank,
                                 add_sos_eos, reverse_pad_list)
 
@@ -328,15 +329,18 @@ class Transducer(ASRModel):
             hyps = [s.hyp[1:] for s in beam]
 
         elif beam_search_type == 'ctc':
-            hyps, encoder_out = self._ctc_prefix_beam_search(
+            encoder_out, encoder_mask = self._forward_encoder(
                 speech,
                 speech_lengths,
-                beam_size=beam_size,
                 decoding_chunk_size=decoding_chunk_size,
                 num_decoding_left_chunks=num_decoding_left_chunks,
                 simulate_streaming=simulate_streaming)
-            beam_score = [hyp[1] for hyp in hyps]
-            hyps = [hyp[0] for hyp in hyps]
+            result = ctc_prefix_beam_search(self.ctc_logprobs(encoder_out),
+                                            encoder_mask.squeeze(1).sum(1),
+                                            beam_size,
+                                            blank_id=self.blank)[0]
+            beam_score = result.nbest_scores
+            hyps = result.nbest
         assert len(hyps) == beam_size
 
         # build hyps and encoder output
