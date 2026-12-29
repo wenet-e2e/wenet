@@ -290,3 +290,32 @@ def test_character_without_a_unicode_name(script, tmp_path):
         encoding="utf-8",
         timeout=10)
     assert "Other -> 0.00 % N=2 C=2 S=0 D=0 I=0" in output
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_missing_hypothesis_modes(script, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    ref, hyp = tmp_path / "ref", tmp_path / "hyp"
+    ref.write_text("ok a\nmissing b c\nempty d\n", encoding="utf-8")
+    # An explicit empty transcript is present and always counts as a deletion.
+    hyp.write_text("empty\nok a\n", encoding="utf-8")
+
+    def score(*options):
+        return subprocess.run([
+            sys.executable, "-X", "utf8", str(path), "--v=0", *options,
+            str(ref), str(hyp)
+        ], capture_output=True, encoding="utf-8", timeout=10)
+
+    default = score()
+    assert default.returncode == 0
+    assert "Overall -> 50.00 % N=2 C=1 S=0 D=1 I=0" in default.stdout
+    assert score("--mode=present").stdout == default.stdout
+
+    all_refs = score("--mode=all")
+    assert all_refs.returncode == 0
+    assert "Overall -> 75.00 % N=4 C=1 S=0 D=3 I=0" in all_refs.stdout
+
+    strict = score("--mode=strict")
+    assert strict.returncode != 0
+    assert "missing" in strict.stderr
+    assert score("--mode=unknown").returncode != 0
