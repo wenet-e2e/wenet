@@ -294,6 +294,9 @@ def usage():
     print(
         "         usage : python compute-wer.py [--cs={0,1}] [--cluster=foo] [--ig=ignore_file] [--char={0,1}] [--v={0,1}] [--padding-symbol={space,underline}] test.ref test.hyp > test.wer"
     )
+    print("   --mode=MODE : handle reference IDs absent from the hypothesis "
+          "file: present (skip, default), all (count deletions), "
+          "strict (fail).")
 
 
 if __name__ == '__main__':
@@ -307,9 +310,16 @@ if __name__ == '__main__':
     verbose = 1
     padding_symbol = ' '
     case_sensitive = False
+    mode = 'present'
     max_words_per_line = sys.maxsize
     split = None
     while len(sys.argv) > 3:
+        a = '--mode='
+        if sys.argv[1].startswith(a):
+            mode = sys.argv.pop(1)[len(a):]
+            if mode not in ('present', 'all', 'strict'):
+                sys.exit("--mode must be present, all or strict")
+            continue
         a = '--maxw='
         if sys.argv[1].startswith(a):
             b = sys.argv[1][len(a):]
@@ -420,9 +430,12 @@ if __name__ == '__main__':
         if len(array) == 0: continue
         fid = array[0]
         if fid not in rec_set:
-            continue
+            if mode == 'strict':
+                sys.exit(f"No hypothesis for utterance {fid}")
+            if mode == 'present':
+                continue
         lab = normalize(array[1:], ignore_words, case_sensitive, split)
-        rec = rec_set[fid]
+        rec = rec_set.get(fid, [])
         if verbose:
             print('\nutt: %s' % fid)
 
