@@ -1,6 +1,7 @@
 from typing import List, Tuple
 
 import torch
+
 from wenet.utils.common import log_add
 
 
