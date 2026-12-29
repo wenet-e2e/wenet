@@ -48,7 +48,7 @@ Here we just list the interface and give a brief introduction.
 
 ### Cache in Details
 
-For streaming scenario, the *Shared Encoder* module works in an incremental way. The current chunk computation requries the inputs and outputs of all the history chunks. We implement the incremental computation by using caches. Overall, two types of cache are used in our runtime.
+For streaming scenario, the *Shared Encoder* module works in an incremental way. The current chunk computation requires the inputs and outputs of all the history chunks. We implement the incremental computation by using caches. Overall, two types of cache are used in our runtime.
 
 * att_cache: the attention cache of the *Shared Encoder*(Conformer/Transformer) module.
 * cnn_cache: the cnn cache of the *Shared Encoder*, which caches the left context for causal CNN computation in Conformer.
@@ -56,7 +56,7 @@ For streaming scenario, the *Shared Encoder* module works in an incremental way.
 Please see [encoder.py:forward_chunk()](https://github.com/wenet-e2e/wenet/blob/main/wenet/models/transformer/encoder.py) and [torch_asr_model.cc](https://github.com/wenet-e2e/wenet/blob/main/runtime/core/decoder/torch_asr_model.cc) for details of the caches.
 
 In practice, CNN is also used for subsampling, we should handle the CNN cache in subsampling.
-However, there are different CNN layers in subsampling with different left contexts, right contexts and strides, which makes it tircky to directly implement the CNN cache in subsampling.
+However, there are different CNN layers in subsampling with different left contexts, right contexts and strides, which makes it tricky to directly implement the CNN cache in subsampling.
 In our implementation, we simply overlap the input to avoid subsampling CNN cache.
 It is simple and straightforward with negligible additional cost since subsampling CNN only costs a very small fraction of the whole computation.
 The following picture shows how it works, where the blue color is for the overlap part of current inputs and previous inputs.
@@ -67,3 +67,4 @@ The following picture shows how it works, where the blue color is for the overla
 1. [Sequence Modeling With CTC](https://distill.pub/2017/ctc/)
 2. [First-Pass Large Vocabulary Continuous Speech Recognition using Bi-Directional Recurrent DNNs](https://arxiv.org/pdf/1408.2873.pdf)
 3. [Unified Streaming and Non-streaming Two-pass End-to-end Model for Speech Recognition](https://arxiv.org/pdf/2012.05481.pdf)
+4. [CTC Loss Interactive Lab](https://arcmira.com/speech-glossary/asr/ctc-loss)
