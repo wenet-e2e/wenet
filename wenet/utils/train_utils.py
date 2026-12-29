@@ -709,6 +709,8 @@ def batch_forward(model, batch, scaler, info_dict, device):
         amp_autocast(enabled=True, dtype=dtype)
         if dtype is not None else nullcontext()
     }[train_engine]
+    # Schedules inside of a model (k2 rnnt loss warmup, ssl models) need it
+    batch['steps'] = info_dict['step']
     with autocast:
         loss_dict = model(batch, device)
 
