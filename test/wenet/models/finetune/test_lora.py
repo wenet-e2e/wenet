@@ -1,11 +1,14 @@
+from types import SimpleNamespace
+
 import pytest
 import torch
 
 from wenet.models.finetune.lora.layers import Linear
-from wenet.models.finetune.lora.utils import inject_lora_to_model
+from wenet.models.finetune.lora.utils import (inject_lora_to_model,
+                                              reinit_lora_modules)
 from wenet.models.transformer.encoder import (ConformerEncoder,
                                               TransformerEncoder)
-from wenet.utils.checkpoint import load_checkpoint
+from wenet.utils.checkpoint import load_checkpoint, save_checkpoint
 
 LORA_CONF = {
     'lora_modules': ['encoders'],
@@ -79,3 +82,66 @@ def test_load_lora_checkpoint_with_added_bias(tmp_path, encoder_class):
     # So a resumed training can go on with the same weights
     names = [name for name, _ in legacy.named_parameters()]
     assert [name for name, _ in encoder.named_parameters()] == names
+
+
+def build_lora_encoder():
+    encoder = TransformerEncoder(80,
+                                 output_size=16,
+                                 attention_heads=2,
+                                 linear_units=16,
+                                 num_blocks=1)
+    inject_lora_to_model(encoder, LORA_CONF)
+    return encoder
+
+
+# The cv of wenet/bin/train.py merges LoRA into the weights before an epoch
+# checkpoint is saved. A step checkpoint is saved in training mode.
+@pytest.mark.parametrize("tag, training", [("epoch_0", False),
+                                           ("step_0", True)])
+@pytest.mark.parametrize("reinit", [False, True])
+def test_load_lora_checkpoint_applies_lora_once(tmp_path, tag, training,
+                                                reinit):
+    torch.manual_seed(777)
+    trained = build_lora_encoder()
+    for layer in trained.modules():
+        if isinstance(layer, Linear):
+            torch.nn.init.normal_(layer.lora_B)
+    xs, xs_lens = torch.randn(1, 40, 80), torch.tensor([40])
+    expected, _ = trained.eval()(xs, xs_lens)
+    path = str(tmp_path / '{}.pt'.format(tag))
+    save_checkpoint(trained.train(training), path, {
+        'tag': tag,
+        'train_engine': 'torch_ddp'
+    })
+
+    encoder = build_lora_encoder()
+    load_checkpoint(encoder, path)
+    # A resumed training starts from the weights without LoRA
+    for name, value in trained.train().state_dict().items():
+        torch.testing.assert_close(encoder.state_dict()[name], value)
+    if reinit:
+        init_config = SimpleNamespace(mode='simple',
+                                      lora_A='unit',
+                                      lora_B='unit')
+        for name, layer in encoder.named_modules():
+            if isinstance(layer, Linear):
+                reinit_lora_modules(name, layer, init_config)
+    actual, _ = encoder.eval()(xs, xs_lens)
+    torch.testing.assert_close(actual, expected, rtol=1e-4, atol=1e-5)
+
+
+# Like in the cache of Hugging Face, there the target has no .pt and no yaml
+def test_load_lora_checkpoint_from_link_without_yaml(tmp_path):
+    torch.manual_seed(777)
+    trained = build_lora_encoder()
+    for layer in trained.modules():
+        if isinstance(layer, Linear):
+            torch.nn.init.normal_(layer.lora_B)
+    torch.save(trained.state_dict(), tmp_path / 'blob')
+    (tmp_path / 'model.pt').symlink_to(tmp_path / 'blob')
+
+    encoder = build_lora_encoder()
+    load_checkpoint(encoder, str(tmp_path / 'model.pt'))
+    xs, xs_lens = torch.randn(1, 40, 80), torch.tensor([40])
+    torch.testing.assert_close(encoder.eval()(xs, xs_lens)[0],
+                               trained.eval()(xs, xs_lens)[0])

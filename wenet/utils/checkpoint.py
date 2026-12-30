@@ -21,6 +21,8 @@ from collections import OrderedDict
 import torch
 import yaml
 
+from wenet.models.finetune.lora.layers import Linear as LoRALinear
+
 
 def load_checkpoint(model: torch.nn.Module, path: str) -> dict:
     rank = int(os.environ.get('RANK', 0))
@@ -34,6 +36,7 @@ def load_checkpoint(model: torch.nn.Module, path: str) -> dict:
             logging.info("missing tensor: {}".format(key))
         for key in unexpected_keys:
             logging.info("unexpected tensor: {}".format(key))
+    split_merged_lora(model, checkpoint, path)
     info_path = re.sub('.pt$', '.yaml', path)
     configs = {}
     if os.path.exists(info_path):
@@ -46,6 +49,34 @@ def load_checkpoint(model: torch.nn.Module, path: str) -> dict:
             and 'lr' not in configs:
         configs['step'] -= 1
     return configs
+
+
+def split_merged_lora(model: torch.nn.Module, checkpoint: dict, path: str):
+    """The cv before saving an epoch checkpoint merges LoRA into the weights.
+    Take it out again, or the next model.eval() adds it a second time."""
+    layers = [
+        module for name, module in model.named_modules()
+        if isinstance(module, LoRALinear) and module.training
+        and module.merge_weights and module.r > 0
+        and name + '.weight' in checkpoint and name + '.lora_A' in checkpoint
+    ]
+    # final.pt is a link to the last epoch checkpoint, and has no yaml itself
+    info_paths = [
+        re.sub('.pt$', '.yaml', p) for p in (path, os.path.realpath(path))
+        if p.endswith('.pt')
+    ]
+    info_paths = [p for p in info_paths if os.path.exists(p)]
+    if len(layers) == 0 or len(info_paths) == 0:
+        return
+    with open(info_paths[0], 'r') as fin:
+        infos = yaml.load(fin, Loader=yaml.FullLoader) or {}
+    # DeepSpeed and FSDP may shard the weights in the cv, so it is not known
+    # whether LoRA was merged into them
+    if str(infos.get('tag')).startswith('epoch_') \
+            and infos.get('train_engine') == 'torch_ddp':
+        for layer in layers:
+            layer.merged = True
+            layer.train()
 
 
 def save_state_dict_and_infos(state_dict, path: str, infos=None):

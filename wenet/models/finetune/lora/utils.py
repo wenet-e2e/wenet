@@ -161,6 +161,12 @@ def reinit_lora_modules(name, module, init_config, **kwargs):
     Reinitialize the lora model with the given configuration.
     """
     import math
+
+    # Keep the LoRA learned so far in the weight
+    module.eval()
+    module.merged = False
+    module.train()
+
     lora_r = min(module.lora_A.shape)
     a_dim = max(module.lora_A.shape)
     b_dim = max(module.lora_B.shape)
