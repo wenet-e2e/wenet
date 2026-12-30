@@ -1,19 +1,19 @@
 import io
 import tarfile
+from functools import partial
 
 import pytest
 import torch
 from torch.utils.data import datapipes
 from torch.utils.data.datapipes.iter import IterableWrapper
-from functools import partial
 
 from wenet.dataset.datapipes import (InterlaveDataPipe, RepeatDatapipe,
                                      SortDataPipe, TarsDataPipe,
                                      WenetRawDatasetSource,
                                      WenetTarShardDatasetSource)
-from wenet.dataset.processor import (DynamicBatchWindow, decode_wav, padding,
-                                     parse_json, compute_fbank,
-                                     detect_language, detect_task)
+from wenet.dataset.processor import (DynamicBatchWindow, compute_fbank,
+                                     decode_wav, detect_language, detect_task,
+                                     padding, parse_json)
 
 
 @pytest.mark.parametrize("data_list", [
