@@ -110,7 +110,7 @@ if [ ${stage} -le 3 ] && [ ${stop_stage} -ge 3 ]; then
     else
       tools/make_raw_list.py --segments data/$x/segments \
         data/$x/wav.scp data/$x/text \
-        data/$x/data.list.raw
+        data/$x/data.list
     fi
   done
 fi
