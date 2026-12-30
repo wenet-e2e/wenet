@@ -100,3 +100,52 @@ def test_average_last_checkpoints(tmp_path):
         tmp_path, '--num', 2)
     # epoch_1 and epoch_2
     assert torch.load(dst)['weight'].item() == (100 + 1000) / 2
+
+
+def test_average_best_checkpoints_skips_invalid_validation_losses(tmp_path):
+    losses = [{'acc': 0.0}, {'loss': float('nan')}, {'loss': -float('inf')},
+              {'loss': 0.2}, {'loss': 0.7}, {'loss': 0.1}]
+    for step, loss_dict in enumerate(losses):
+        tag = 'step_{}'.format(step)
+        info = dict(epoch=0, step=step, tag=tag, loss_dict=loss_dict)
+        (tmp_path / (tag + '.yaml')).write_text(yaml.safe_dump(info))
+        torch.save({'weight': torch.tensor([float(step)])},
+                   tmp_path / (tag + '.pt'))
+
+    dst = tmp_path / 'avg_2.pt'
+    run('wenet/bin/average_model.py', '--dst_model', dst, '--src_path',
+        tmp_path, '--val_best', '--num', 2)
+    # The two lowest finite losses are at steps 5 and 3.
+    assert torch.load(dst)['weight'].item() == (5 + 3) / 2
+
+
+def test_average_best_requires_enough_valid_checkpoints(tmp_path):
+    info = dict(epoch=0, step=0, tag='epoch_0', loss_dict={'loss': 0.2})
+    (tmp_path / 'epoch_0.yaml').write_text(yaml.safe_dump(info))
+    info.update(step=1, tag='epoch_1', loss_dict={'loss': float('inf')})
+    (tmp_path / 'epoch_1.yaml').write_text(yaml.safe_dump(info))
+    dst = tmp_path / 'avg_2.pt'
+    result = subprocess.run([
+        sys.executable, 'wenet/bin/average_model.py', '--src_path',
+        str(tmp_path), '--dst_model', str(dst), '--val_best', '--num', '2'
+    ], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'Expected 2 checkpoints, found 1' in result.stderr
+    assert not dst.exists()
+
+
+def test_average_best_no_valid_checkpoints(tmp_path):
+    info = dict(epoch=0, step=0, tag='step_0')
+    (tmp_path / 'step_0.yaml').write_text(yaml.safe_dump(info))
+    info.update(step=1, tag='step_1', loss_dict=None)
+    (tmp_path / 'step_1.yaml').write_text(yaml.safe_dump(info))
+    dst = tmp_path / 'avg_1.pt'
+    result = subprocess.run([
+        sys.executable, 'wenet/bin/average_model.py', '--src_path',
+        str(tmp_path), '--dst_model', str(dst), '--val_best', '--num', '1'
+    ], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'step_0.yaml' in result.stderr
+    assert 'step_1.yaml' in result.stderr
+    assert 'Expected 1 checkpoints, found 0' in result.stderr
+    assert not dst.exists()
