@@ -392,6 +392,27 @@ def attention_beam_search(
     return results
 
 
+def _attention_token_scores(log_probs: torch.Tensor, targets: torch.Tensor,
+                            ignore_id: int, reverse: bool = False):
+    """Gather only the selected log probabilities, in forward token order."""
+    batch = torch.arange(targets.size(0), device=targets.device)[:, None]
+    steps = torch.arange(targets.size(1), device=targets.device)
+    padding = targets.eq(ignore_id)
+    if reverse:
+        # Reverse the tokens within each hypothesis, leaving EOS in place.
+        lengths = (~padding).sum(1, keepdim=True) - 1
+        steps = torch.where(steps < lengths, lengths - 1 - steps, steps)
+    ids = targets.masked_fill(padding, 0)
+    values = log_probs[batch, steps, ids].masked_fill(padding, 0).cpu()
+
+    # Accumulate across the beam on the CPU after one compact transfer.
+    # Preserve the original addition order even for nearly tied scores.
+    scores = torch.zeros_like(values[:, 0])
+    for step in values.unbind(1):
+        scores += step
+    return scores, values
+
+
 def attention_rescoring(
     model,
     ctc_prefix_results: List[DecodeResult],
@@ -425,7 +446,7 @@ def attention_rescoring(
             prev_len = hyps_pad.size(1)
             task = 'transcribe' if infos is None else infos["tasks"][b]
             lang = 'en' if infos is None else infos["langs"][b]
-            hyps_pad, _ = add_whisper_tokens(
+            hyps_pad, targets = add_whisper_tokens(
                 model.special_tokens,
                 hyps_pad,
                 model.ignore_id,
@@ -437,45 +458,39 @@ def attention_rescoring(
             hyps_lens = hyps_lens + cur_len - prev_len
             prefix_len = 4
         else:
-            hyps_pad, _ = add_sos_eos(hyps_pad, sos, eos, model.ignore_id)
+            hyps_pad, targets = add_sos_eos(hyps_pad, sos, eos, model.ignore_id)
             hyps_lens = hyps_lens + 1  # Add <sos> at begining
             prefix_len = 1
         decoder_out, r_decoder_out = model.forward_attention_decoder(
             hyps_pad, hyps_lens, encoder_out, reverse_weight)
-        # Only use decoder score for rescoring
-        best_score = -float('inf')
-        best_index = 0
-        confidences = []
-        tokens_confidences = []
-        for i, hyp in enumerate(hyps):
-            score = 0.0
-            tc = []  # tokens confidences
-            for j, w in enumerate(hyp):
-                s = decoder_out[i][j + (prefix_len - 1)][w]
-                score += s
-                tc.append(math.exp(s))
-            score += decoder_out[i][len(hyp) + (prefix_len - 1)][eos]
-            # add right to left decoder score
-            if reverse_weight > 0 and r_decoder_out.dim() > 0:
-                r_score = 0.0
-                for j, w in enumerate(hyp):
-                    s = r_decoder_out[i][len(hyp) - j - 1 +
-                                         (prefix_len - 1)][w]
-                    r_score += s
-                    tc[j] = (tc[j] + math.exp(s)) / 2
-                r_score += r_decoder_out[i][len(hyp) + (prefix_len - 1)][eos]
-                score = score * (1 - reverse_weight) + r_score * reverse_weight
-            confidences.append(math.exp(score / (len(hyp) + 1)))
-            # add ctc score
-            score += ctc_scores[i] * ctc_weight
-            if score > best_score:
-                best_score = score.item()
-                best_index = i
-            tokens_confidences.append(tc)
+        # Skip prompt tokens but keep EOS, which contributes to the score
+        # and utterance confidence but not the per-token confidences.
+        offset = prefix_len - 1
+        targets = targets[:, offset:]
+        scores, forward = _attention_token_scores(decoder_out[:, offset:],
+                                                  targets, model.ignore_id)
+        backward = None
+        if reverse_weight > 0 and r_decoder_out.dim() > 0:
+            r_scores, backward = _attention_token_scores(
+                r_decoder_out[:, offset:], targets, model.ignore_id,
+                reverse=True)
+            scores = scores * (1 - reverse_weight) + r_scores * reverse_weight
+
+        combined = scores + scores.new_tensor(
+            [s * ctc_weight for s in ctc_scores])
+        # Like the strict comparison in beam order, skip NaNs and take
+        # the first hypothesis in case of a tie.
+        combined.masked_fill_(combined.isnan(), -float('inf'))
+        best = int(combined.argmax())
+        length = len(hyps[best])
+        tc = [math.exp(s) for s in forward[best, :length].tolist()]
+        if backward is not None:
+            rev = backward[best, :length].tolist()
+            tc = [(p + math.exp(s)) / 2 for p, s in zip(tc, rev)]
         results.append(
-            DecodeResult(hyps[best_index],
-                         best_score,
-                         confidence=confidences[best_index],
-                         times=ctc_prefix_results[b].nbest_times[best_index],
-                         tokens_confidence=tokens_confidences[best_index]))
+            DecodeResult(hyps[best],
+                         combined[best].item(),
+                         confidence=math.exp(scores[best] / (length + 1)),
+                         times=ctc_prefix_results[b].nbest_times[best],
+                         tokens_confidence=tc))
     return results
