@@ -132,3 +132,20 @@ def test_average_best_requires_enough_valid_checkpoints(tmp_path):
     assert result.returncode != 0
     assert 'Expected 2 checkpoints, found 1' in result.stderr
     assert not dst.exists()
+
+
+def test_average_best_no_valid_checkpoints(tmp_path):
+    info = dict(epoch=0, step=0, tag='step_0')
+    (tmp_path / 'step_0.yaml').write_text(yaml.safe_dump(info))
+    info.update(step=1, tag='step_1', loss_dict=None)
+    (tmp_path / 'step_1.yaml').write_text(yaml.safe_dump(info))
+    dst = tmp_path / 'avg_1.pt'
+    result = subprocess.run([
+        sys.executable, 'wenet/bin/average_model.py', '--src_path',
+        str(tmp_path), '--dst_model', str(dst), '--val_best', '--num', '1'
+    ], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'step_0.yaml' in result.stderr
+    assert 'step_1.yaml' in result.stderr
+    assert 'Expected 1 checkpoints, found 0' in result.stderr
+    assert not dst.exists()

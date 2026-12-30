@@ -82,7 +82,7 @@ def main():
         for y in yamls:
             with open(y, 'r') as f:
                 dic_yaml = yaml.load(f, Loader=yaml.FullLoader)
-                loss = dic_yaml['loss_dict'].get('loss')
+                loss = (dic_yaml.get('loss_dict') or {}).get('loss')
                 if loss is None or not math.isfinite(loss):
                     print('Skipping {}: invalid validation loss {}'.format(
                         y, loss), file=sys.stderr)
