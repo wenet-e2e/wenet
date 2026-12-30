@@ -5,12 +5,12 @@
 #  license information.
 #  -----------------------------------------------------------------------------
 
+import math
+from typing import List
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
-import math
-from typing import List
 
 
 class LoRALayer():
@@ -160,6 +160,13 @@ class Linear(nn.Linear, LoRALayer):
                     temp = self.T(self.lora_B @ self.lora_A)
                     self.weight.data += temp * self.scaling
                 self.merged = True
+
+    # LoRA layers used to have a bias even if the original layer had none. It
+    # was used in the training, so keep it when loading such a checkpoint.
+    def _load_from_state_dict(self, state_dict, prefix, *args):
+        if self.bias is None and prefix + 'bias' in state_dict:
+            self.bias = nn.Parameter(self.weight.new_zeros(self.out_features))
+        super()._load_from_state_dict(state_dict, prefix, *args)
 
     def forward(self, x: torch.Tensor):
         if self.r > 0 and not self.merged:
