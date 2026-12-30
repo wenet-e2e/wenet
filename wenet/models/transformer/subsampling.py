@@ -350,6 +350,8 @@ class StackNFramesSubsampling(BaseSubsampling):
         self.pos_enc_class = pos_enc_class
         self.stride = stride
         self.idim = idim
+        self.subsampling_rate = stride
+        self.right_context = stride - 1
 
         self.norm = torch.nn.LayerNorm(idim * stride, eps=1e-5)
         self.out = torch.nn.Linear(idim * stride, odim)
