@@ -157,18 +157,22 @@ class Conv1dSubsampling2(BaseSubsampling):
 
         Returns:
             torch.Tensor: Subsampled tensor (#batch, time', odim),
-                where time' = time // 2.
+                where time' = (time + 1) // 2.
             torch.Tensor: Subsampled mask (#batch, 1, time'),
-                where time' = time // 2.
+                where time' = (time + 1) // 2.
             torch.Tensor: positional encoding
 
         """
-        time = x.size(1)
         x = x.transpose(1, 2)  # (b, f, t)
-        x = self.conv(x)
+        # The mask can be float in the ONNX export
+        padding = x_mask == 0
+        for i, layer in enumerate(self.conv):
+            if i % 2 == 0:  # the convolutions must not read the padding
+                x = x.masked_fill(padding, 0.0)
+            x = layer(x)
         x = x.transpose(1, 2)  # (b, t, f)
         x, pos_emb = self.pos_enc(x, offset)
-        return x, pos_emb, x_mask[:, :, (time + 1) % 2::2]
+        return x, pos_emb, x_mask[:, :, ::2]
 
 
 class Conv2dSubsampling4(BaseSubsampling):
