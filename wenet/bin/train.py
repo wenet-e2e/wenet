@@ -35,6 +35,7 @@ from wenet.utils.train_utils import (add_dataset_args, add_ddp_args,
                                      add_lora_args, add_model_args,
                                      add_trace_args,
                                      check_modify_and_save_config,
+                                     freeze_modules,
                                      init_dataset_and_dataloader,
                                      init_distributed,
                                      init_optimizer_and_scheduler, init_scaler,
@@ -105,6 +106,9 @@ def main():
 
     if hasattr(args, 'lora_reinit') and args.lora_reinit:
         reinit_lora(model, args, configs, tokenizer)
+
+    # Freeze the modules given by --freeze_modules
+    freeze_modules(model, args)
 
     # Check model is jitable & print model archtectures
     trace_and_print_model(args, model)
