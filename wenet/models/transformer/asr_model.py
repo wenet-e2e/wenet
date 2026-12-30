@@ -101,8 +101,8 @@ class ASRModel(torch.nn.Module):
 
         # 2a. CTC branch
         if self.ctc_weight != 0.0:
-            loss_ctc, ctc_probs = self.ctc(encoder_out, encoder_out_lens, text,
-                                           text_lengths)
+            loss_ctc, ctc_probs = self._forward_ctc(encoder_out, encoder_mask,
+                                                    text, text_lengths)
         else:
             loss_ctc, ctc_probs = None, None
 
