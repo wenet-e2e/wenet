@@ -128,6 +128,22 @@ def test_ascii_punctuation_in_character_mode(script, units, tmp_path):
             in output.splitlines())
 
 
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+@pytest.mark.parametrize("remove,insertions", [(1, 0), (0, 2)])
+def test_unicode_tags_in_character_mode(script, remove, insertions, tmp_path):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    ref, hyp = tmp_path / "ref", tmp_path / "hyp"
+    ref.write_text("utt A你好\n", encoding="utf-8")
+    hyp.write_text("utt A<噪声><笑声>你好\n", encoding="utf-8")
+
+    output = subprocess.check_output([
+        sys.executable, "-X", "utf8", str(path), "--char=1", f"--rt={remove}",
+        "--v=0", str(ref), str(hyp)
+    ], encoding="utf-8")
+
+    assert f"N=3 C=3 S=0 D=0 I={insertions}\n" in output
+
+
 @pytest.mark.parametrize("ref_word,hyp_word,counts", [
     ("don't", "dont", "N=5 C=4 S=0 D=1 I=0"),
     ("नमस्ते", "नमस्त", "N=6 C=5 S=0 D=1 I=0"),
