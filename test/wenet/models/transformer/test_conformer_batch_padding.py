@@ -2,6 +2,7 @@ import pytest
 import torch
 from torch.nn.utils.rnn import pad_sequence
 
+from wenet.models.transformer.convolution import ConvolutionModule
 from wenet.models.transformer.encoder import ConformerEncoder
 
 LENGTHS = [57, 83, 124, 163, 164, 165, 166, 167]
@@ -49,3 +50,18 @@ def test_conformer_output_does_not_depend_on_the_batch(causal, conf, chunk):
                                    encode(encoder, [feat], *chunk)[0],
                                    rtol=1e-4,
                                    atol=1e-5)
+
+
+@pytest.mark.parametrize("causal", [True, False])
+def test_pointwise_kernel_preserves_batch_norm_training(causal):
+    torch.manual_seed(777)
+    conv = ConvolutionModule(8, kernel_size=1, causal=causal).train()
+    mask = torch.arange(7)[None, None, :] < torch.tensor([3, 7])[:, None, None]
+    x = torch.randn(2, 7, 8).masked_fill(~mask.transpose(1, 2), 0.0)
+
+    # A width-one kernel cannot read adjacent padding. Keep the original
+    # BatchNorm statistics for zero-padded inputs.
+    expected, _ = conv(x)
+    actual, _ = conv(x, mask)
+    torch.testing.assert_close(actual,
+                               expected.masked_fill(~mask.transpose(1, 2), 0.0))

@@ -140,7 +140,7 @@ class ConvolutionModule(nn.Module):
         x = nn.functional.glu(x, dim=1)  # (batch, channel, dim)
         # The bias of pointwise_conv1 makes the padding non-zero again, and
         # a symmetrical convolution would read it.
-        if self.lorder == 0 and mask_pad.size(2) > 0:
+        if self.depthwise_conv.padding[0] > 0 and mask_pad.size(2) > 0:
             x = x.masked_fill(~mask_pad, 0.0)
 
         # 1D Depthwise Conv
