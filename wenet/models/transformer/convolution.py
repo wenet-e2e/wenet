@@ -18,6 +18,7 @@ from typing import Tuple
 
 import torch
 from torch import nn
+
 from wenet.utils.class_utils import WENET_NORM_CLASSES
 
 
