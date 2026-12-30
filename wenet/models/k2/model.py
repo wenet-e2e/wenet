@@ -61,6 +61,9 @@ class K2Model(ASRModel):
             self, encoder_out: torch.Tensor, encoder_mask: torch.Tensor,
             text: torch.Tensor,
             text_lengths: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        if self.lfmmi_dir == '':
+            return super()._forward_ctc(encoder_out, encoder_mask, text,
+                                        text_lengths)
         loss_ctc, ctc_probs = self._calc_lfmmi_loss(encoder_out, encoder_mask,
                                                     text)
         return loss_ctc, ctc_probs
@@ -68,7 +71,9 @@ class K2Model(ASRModel):
     @torch.jit.unused
     def load_lfmmi_resource(self):
         try:
-            import icefall
+            # icefall does not import these modules by itself
+            import icefall.mmi
+            import icefall.mmi_graph_compiler
         except ImportError:
             print('Error: Failed to import icefall')
         with open('{}/tokens.txt'.format(self.lfmmi_dir), 'r') as fin:
