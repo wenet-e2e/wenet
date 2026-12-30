@@ -6,7 +6,7 @@ import torch
 from wenet.models.ssl.bestrq.mask import compute_mask_indices_v2
 from wenet.models.transformer.attention import RelPositionMultiHeadedAttention
 from wenet.models.transformer.encoder_layer import ConformerEncoderLayer
-from wenet.utils.mask import make_non_pad_mask, make_pad_mask
+from wenet.utils.mask import make_pad_mask
 
 
 def quantize_vector(latent: torch.Tensor, codebook: torch.Tensor):
@@ -163,14 +163,23 @@ class BestRQModel(torch.nn.Module):
     ):
         xs = batch['feats'].to(device)
         xs_lens = batch['feats_lengths'].to(device)
-        input = xs
+        # Keep at least one convolution window, or two for singleton
+        # batches in training (BatchNorm needs more than one observation).
+        min_frames = self.stack_frames
+        if self.training and xs.size(0) == 1:
+            min_frames += self.stride
+        if xs.size(1) < min_frames:
+            xs = torch.nn.functional.pad(xs, (0, 0, 0, min_frames - xs.size(1)))
+        padding = make_pad_mask(xs_lens, xs.size(1))
+        input = xs.masked_fill(padding.unsqueeze(-1), 0.0)
 
         features_pen: Optional[torch.Tensor] = None
         if self.features_regularization_weight != 0.0:
-            features_pen = input.pow(2).mean()
+            count = xs_lens.sum().clamp_min(1) * input.size(-1)
+            features_pen = input.float().pow(2).sum() / count
 
         # 1 mask input
-        xs, code_ids_mask = self._apply_mask_signal(xs, xs_lens)
+        xs, code_ids_mask = self._apply_mask_signal(input, xs_lens)
 
         # 2.0 stack fbank
         unmasked_xs = self._stack_features(input, xs_lens)
@@ -201,10 +210,10 @@ class BestRQModel(torch.nn.Module):
         # 6 other info: num codes used in batch, unique num codes used in batch
         num_codes = masks.sum() * self.num_codebooks
         uniq_num_codes = torch.tensor(
-            torch.unique(target_ids * masks.unsqueeze(2)).numel()).detach()
+            torch.unique(target_ids[masks]).numel()).detach()
         ids_corr = out.argmax(dim=-1, keepdim=False).transpose(1,
                                                                2) == target_ids
-        codes_acc = (ids_corr * masks.unsqueeze(2)).sum() / num_codes
+        codes_acc = (ids_corr * masks.unsqueeze(2)).sum() / num_codes.clamp_min(1)
         return {
             "codes_acc": codes_acc,
             "features_l2": features_pen,
@@ -219,7 +228,7 @@ class BestRQModel(torch.nn.Module):
             input_lens: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         device = input.device
         B, T, _ = input.size()
-        padding_mask = make_pad_mask(input_lens)
+        padding_mask = make_pad_mask(input_lens, T)
 
         # calc subsampling masks
         padding_mask_stride = padding_mask.unfold(
@@ -233,7 +242,8 @@ class BestRQModel(torch.nn.Module):
                                         self.mask_prob,
                                         self.mask_length,
                                         min_masks=self.min_masks,
-                                        device=device)
+                                        device=device,
+                                        independent_short_masks=True)
         # calc signal mask
         subsampling_mask = masks
         bool_stride_mask = torch.ones_like(padding_mask_stride, device=device)
@@ -265,17 +275,16 @@ class BestRQModel(torch.nn.Module):
 
         # NOTE(Mddct): important!!!
         # norm stack features
-        mask = make_non_pad_mask(input_lens)
+        mask = ~make_pad_mask(input_lens, input.size(1))
         stack_mask = mask.unfold(1, size=self.stride, step=self.stride)
         stack_mask, _ = torch.min(stack_mask, dim=-1)
 
         stack_input = stack_input * stack_mask.unsqueeze(2)
-        mean = stack_input.sum(1, keepdim=True) / stack_mask.sum(
-            dim=1, keepdim=True).unsqueeze(1)
+        count = stack_mask.sum(1, keepdim=True).clamp_min(1).unsqueeze(1)
+        mean = stack_input.sum(1, keepdim=True) / count
         # mask again, padded frames are -mean here and would count in std
         diff = (stack_input - mean) * stack_mask.unsqueeze(2)
-        std = torch.sqrt((diff**2).sum(dim=1, keepdim=True) /
-                         stack_mask.sum(dim=1, keepdim=True).unsqueeze(1))
+        std = torch.sqrt((diff**2).sum(dim=1, keepdim=True) / count)
         norm_stack_input = diff / (std + 1e-5)
         return norm_stack_input
 
@@ -287,7 +296,7 @@ class BestRQModel(torch.nn.Module):
             target.contiguous().view(-1),
             reduction='none',
         )
-        loss = (loss * mask.view(-1)).sum() / mask.sum()
+        loss = (loss * mask.view(-1)).sum() / mask.sum().clamp_min(1)
         return loss
 
     def _nearest_embedding_idx(self, xs: torch.Tensor) -> torch.Tensor:
