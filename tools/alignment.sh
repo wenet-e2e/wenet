@@ -27,7 +27,7 @@ if [ ${stage} -le -1 ] && [ ${stop_stage} -ge -1 ]; then
     echo "Prepare data, prepare required format"
     for x in $set; do
         tools/make_raw_list.py data/$x/wav.scp data/$x/text \
-          ali_format
+          "$ali_format" || exit 1
     done
 fi
 
@@ -37,7 +37,7 @@ if [ ${stage} -le 0 ] && [ ${stop_stage} -ge 0 ]; then
     mkdir -p exp_${thres}
     python wenet/bin/alignment.py --gpu -1 \
         --config $config \
-        --input_file $ali_format \
+        --input_file "$ali_format" \
         --checkpoint $checkpoint \
         --batch_size 1 \
         --dict $dict \
@@ -47,5 +47,3 @@ if [ ${stage} -le 0 ] && [ ${stop_stage} -ge 0 ]; then
         --gen_praat
 
 fi
-
-
