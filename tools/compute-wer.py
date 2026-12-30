@@ -101,25 +101,48 @@ def normalize(sentence, ignore_words, cs, split=None):
 
 class Calculator:
 
+    _UNIT_COST = {'cor': 0, 'sub': 1, 'del': 1, 'ins': 1}
+
     def __init__(self):
         self.data = {}
         self.space = []
-        self.cost = {}
-        self.cost['cor'] = 0
-        self.cost['sub'] = 1
-        self.cost['del'] = 1
-        self.cost['ins'] = 1
+        self.cost = self._UNIT_COST.copy()
 
-    def calculate(self, lab, rec):
-        # Keep the alignment sentinels local to this call. Hypotheses may
-        # be reused for another reference with the same utterance ID.
-        lab = ['', *lab]
-        rec = ['', *rec]
-        # Keep one traceback byte per cell. Only the two active rows need
-        # distances, and each utterance can reuse the existing row capacity.
+    def _align_unit_cost(self, lab, rec):
+        # Myers' bit-vector update. Bit j-1 describes column j. Each
+        # adjacent distance difference is -1, 0 or +1 for unit edit costs.
+        # Build masks only for tokens that occur in the reference.
+        matches = dict.fromkeys(lab, 0)
+        for j in range(1, len(rec)):
+            if rec[j] in matches:
+                matches[rec[j]] |= 1 << (j - 1)
+
+        columns = len(rec) - 1
+        mask = (1 << columns) - 1
+        width = (columns + 7) // 8
+        # The initial distance row is 0, 1, 2, ... .
+        plus, minus = mask, 0
+        for i in range(1, len(lab)):
+            equal = matches[lab[i]]
+            vertical = equal | minus
+            horizontal = (((equal & plus) + plus) ^ plus) | equal
+            vertical_plus = minus | (mask & ~(horizontal | plus))
+            vertical_minus = plus & horizontal
+
+            # Column zero increases by one at each new row.
+            shifted = (vertical_plus << 1) | 1
+            plus = ((vertical_minus << 1) | ~(vertical | shifted)) & mask
+            minus = shifted & vertical
+
+            # A +1 from above or from the left permits a deletion or
+            # insertion. Keep both masks so traceback can break ties.
+            row = self.space[i]
+            row[:width] = vertical_plus.to_bytes(width, 'little')
+            row[width:2 * width] = plus.to_bytes(width, 'little')
+        return width
+
+    def _align_scalar(self, lab, rec):
         correct, substitute, delete, insert = range(4)
-        while len(self.space) < len(lab):
-            self.space.append(bytearray())
         for i in range(len(lab)):
             row = self.space[i]
             if len(row) < len(rec):
@@ -127,24 +150,6 @@ class Calculator:
             row[0] = delete
         for j in range(1, len(rec)):
             self.space[0][j] = insert
-        for token in lab:
-            if token not in self.data and len(token) > 0:
-                self.data[token] = {
-                    'all': 0,
-                    'cor': 0,
-                    'sub': 0,
-                    'ins': 0,
-                    'del': 0
-                }
-        for token in rec:
-            if token not in self.data and len(token) > 0:
-                self.data[token] = {
-                    'all': 0,
-                    'cor': 0,
-                    'sub': 0,
-                    'ins': 0,
-                    'del': 0
-                }
         # Preserve the tie order: deletion, insertion, then diagonal.
         previous = list(range(len(rec)))
         current = [0] * len(rec)
@@ -166,6 +171,40 @@ class Calculator:
                 current[j] = best
                 row[j] = direction
             previous, current = current, previous
+
+    def calculate(self, lab, rec):
+        # Keep the alignment sentinels local to this call. Hypotheses may
+        # be reused for another reference with the same utterance ID.
+        lab = ['', *lab]
+        rec = ['', *rec]
+        correct, substitute, delete, insert = range(4)
+        while len(self.space) < len(lab):
+            self.space.append(bytearray())
+        for token in lab:
+            if token not in self.data and len(token) > 0:
+                self.data[token] = {
+                    'all': 0,
+                    'cor': 0,
+                    'sub': 0,
+                    'ins': 0,
+                    'del': 0
+                }
+        for token in rec:
+            if token not in self.data and len(token) > 0:
+                self.data[token] = {
+                    'all': 0,
+                    'cor': 0,
+                    'sub': 0,
+                    'ins': 0,
+                    'del': 0
+                }
+        # The bit-vector recurrence assumes unit costs. Keep the scalar
+        # path for custom costs and short sequences.
+        width = 0
+        if min(len(lab), len(rec)) > 32 and self.cost == self._UNIT_COST:
+            width = self._align_unit_cost(lab, rec)
+        else:
+            self._align_scalar(lab, rec)
         # Tracing back
         result = {
             'lab': [],
@@ -179,7 +218,20 @@ class Calculator:
         i = len(lab) - 1
         j = len(rec) - 1
         while i or j:
-            direction = self.space[i][j]
+            if not width:
+                direction = self.space[i][j]
+            elif not i:
+                direction = insert
+            elif not j:
+                direction = delete
+            else:
+                byte, bit = divmod(j - 1, 8)
+                if self.space[i][byte] & (1 << bit):
+                    direction = delete
+                elif self.space[i][width + byte] & (1 << bit):
+                    direction = insert
+                else:
+                    direction = correct if lab[i] == rec[j] else substitute
             if direction == correct:  # correct
                 if len(lab[i]) > 0:
                     self.data[lab[i]]['all'] = self.data[lab[i]]['all'] + 1
