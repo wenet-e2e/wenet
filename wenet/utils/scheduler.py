@@ -15,12 +15,22 @@
 # Modified from ESPnet(https://github.com/espnet/espnet)
 #               NeMo(https://github.com/NVIDIA/NeMo)
 
-from typing import List, Union
-
 import math
 import warnings
+from typing import List, Union
+
 import torch
 from torch.optim.lr_scheduler import _LRScheduler
+
+
+def _set_step(scheduler: _LRScheduler, step: int):
+    """Continue the schedule after `step`, or start it if `step` is -1."""
+    scheduler.last_epoch = step
+    if step >= 0:
+        # The optimizer still has the first lr of a new schedule. This adds
+        # one to last_epoch and sets the lr for the first update.
+        scheduler.last_epoch = step - 1
+        scheduler._initial_step()
 
 
 class WarmupLR(_LRScheduler):
@@ -73,7 +83,7 @@ class WarmupLR(_LRScheduler):
         ]
 
     def set_step(self, step: int):
-        self.last_epoch = step
+        _set_step(self, step)
 
 
 class WarmupPolicy(_LRScheduler):
@@ -94,7 +104,7 @@ class WarmupPolicy(_LRScheduler):
                  max_steps=None,
                  min_lr=0.0,
                  last_epoch=-1):
-        assert not (warmup_steps is not None and warmup_ratio is not None),\
+        assert not (warmup_steps is not None and warmup_ratio is not None), \
             "Either use particular number of step or ratio"
         assert warmup_ratio is None or max_steps is not None, \
             "If there is a ratio, there should be a total steps"
@@ -719,4 +729,4 @@ class NoamHoldAnnealing(WarmupHoldPolicy):
         return new_lrs
 
     def set_step(self, step: int):
-        self.last_epoch = step
+        _set_step(self, step)
