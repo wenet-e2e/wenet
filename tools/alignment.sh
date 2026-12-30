@@ -27,7 +27,7 @@ if [ ${stage} -le -1 ] && [ ${stop_stage} -ge -1 ]; then
     echo "Prepare data, prepare required format"
     for x in $set; do
         tools/make_raw_list.py data/$x/wav.scp data/$x/text \
-          "$ali_format"
+          "$ali_format" || exit 1
     done
 fi
 

@@ -73,9 +73,8 @@ while true; do
         was_bool=false;
       fi
 
-      # Set the variable to the right value-- the escaped quotes make it work if
-      # the option had spaces, like --cmd "queue.pl -sync y"
-      eval $name=\"$2\";
+      # Preserve the option value verbatim, including repeated spaces.
+      printf -v "$name" '%s' "$2"
 
       # Check that Boolean-valued arguments are really Boolean.
       if $was_bool && [[ "$2" != "true" && "$2" != "false" ]]; then
