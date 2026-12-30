@@ -709,6 +709,8 @@ def batch_forward(model, batch, scaler, info_dict, device):
         amp_autocast(enabled=True, dtype=dtype)
         if dtype is not None else nullcontext()
     }[train_engine]
+    # Schedules inside of a model (k2 rnnt loss warmup, ssl models) need it
+    batch['steps'] = info_dict['step']
     with autocast:
         loss_dict = model(batch, device)
 
@@ -859,9 +861,11 @@ def log_per_step(writer, info_dict, timer: Optional[StepTimer] = None):
                 timer_step = info_dict['cv_step']
             steps_per_second = timer.steps_per_second(timer_step)
             log_str += 'steps/sec {:.3f}| '.format(steps_per_second)
+        # The step of cv is already the number of finished steps
+        num_steps = step if tag == "CV" else step + 1
         log_str += 'Batch {}/{} loss {:.6f} '.format(
             epoch, batch_idx + 1 if 'save_interval' not in info_dict else
-            (step + 1) * accum_grad,
+            num_steps * accum_grad,
             tensor_to_scalar(loss_dict['loss']) * accum_grad)
         for name, value in loss_dict.items():
             if name != 'loss' and value is not None:
