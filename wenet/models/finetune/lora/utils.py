@@ -34,7 +34,8 @@ def inject_lora(module, lora_config):
             n_feat = submodule.in_features
             lora_linear = lora.Linear(n_feat, n_feat, r=lora_rank,
                                       lora_alpha=lora_alpha,
-                                      lora_dropout=lora_dropout)
+                                      lora_dropout=lora_dropout,
+                                      bias=submodule.bias is not None)
             setattr(module, lora_attr, lora_linear)
 
 
@@ -331,4 +332,4 @@ def reinit_lora_modules(name, module, init_config, **kwargs):
             module.weight.data -= offset
         except Exception as e:
             logging.warning(f"{e}")
-            breakpoint()
+            raise
