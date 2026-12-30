@@ -65,6 +65,43 @@ def test_reuse_alignment_space_across_utterances(script):
 
 
 @pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_long_alignment_keeps_ties_and_compact_traceback(script):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    scorer = runpy.run_path(str(path))["Calculator"]()
+    # Swaps at both ends exercise the tie order across byte boundaries.
+    middle = ["语"] * 255
+    ref = ["A", "B"] + middle + ["C", "D"]
+    hyp = ["B", "A"] + middle + ["D", "C"]
+    result = scorer.calculate(ref, hyp)
+    assert result["lab"] == ["", "A", "B"] + middle + ["", "C", "D"]
+    assert result["rec"] == ["B", "A", ""] + middle + ["D", "C", ""]
+    assert result["cor"] == len(middle) + 2
+    assert result["ins"] == result["del"] == 2
+    assert scorer.cluster(["B", "D"])["sub"] == 0
+    assert sum(map(len, scorer.space)) < len(ref) * len(hyp) // 2
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_alignment_reuse_across_lengths_and_costs(script):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    calculator = runpy.run_path(str(path))["Calculator"]
+    scorer = calculator()
+    tokens = list("语aB") * 45
+    for n, m in [(129, 64), (63, 65), (33, 0), (0, 128), (64, 129)]:
+        ref, hyp = tokens[:n], tokens[1:1 + m]
+        assert scorer.calculate(ref, hyp) == calculator().calculate(ref, hyp)
+
+    # Switch back to the scalar path on the same rows for custom costs.
+    ref, hyp = ["语"] * 64 + ["A"], ["语"] * 64 + ["B"]
+    for cost in [1, 3, 1]:
+        scorer.cost["sub"] = cost
+        result = scorer.calculate(ref, hyp)
+        assert result["cor"] == 64
+        assert result["sub"] == (1 if cost == 1 else 0)
+        assert result["ins"] == result["del"] == (0 if cost == 1 else 1)
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
 def test_scoring_reuses_hypothesis_without_changing_inputs(script):
     path = Path(__file__).resolve().parents[2] / "tools" / script
     scorer = runpy.run_path(str(path))["Calculator"]()
