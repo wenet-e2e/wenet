@@ -241,7 +241,8 @@ class SqueezeformerEncoder(nn.Module):
 
         if self.final_proj is not None:
             xs = self.final_proj(xs)
-        return xs, masks
+        # shorter than masks if the time reduction is not recovered
+        return xs, mask_pad
 
     def check_ascending_list(self):
         if self.reduce_idx is not None:
@@ -280,7 +281,7 @@ class SqueezeformerEncoder(nn.Module):
             xs (torch.Tensor): chunk input, with shape (b=1, time, mel-dim),
                 where `time == (chunk_size - 1) * subsample_rate + \
                         subsample.right_context + 1`
-            offset (int): current offset in encoder output time stamp
+            offset (int): frames consumed after embed, before time reduction
             required_cache_size (int): cache size required for next chunk
                 compuation
                 >=0: actual cache size
@@ -316,7 +317,7 @@ class SqueezeformerEncoder(nn.Module):
         # NOTE(xcsong): Before embed, shape(xs) is (b=1, time, mel-dim)
         xs, pos_emb, _ = self.embed(xs, tmp_masks, offset)
         # NOTE(xcsong): After  embed, shape(xs) is (b=1, chunk_size, hidden-dim)
-        elayers, cache_t1 = att_cache.size(0), att_cache.size(2)
+        cache_t1 = att_cache.size(2)
         chunk_size = xs.size(1)
         attention_key_size = cache_t1 + chunk_size
         pos_emb = self.embed.position_encoding(offset=offset - cache_t1,
@@ -336,7 +337,8 @@ class SqueezeformerEncoder(nn.Module):
                               device=xs.device,
                               dtype=torch.bool)
         mask_pad = mask_pad.unsqueeze(1)
-        max_att_len: int = 0
+        cache_start = offset - cache_t1
+        factor = 1
         recover_activations: \
             List[Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]] = []
         index = 0
@@ -350,8 +352,21 @@ class SqueezeformerEncoder(nn.Module):
                 if self.time_reduce is not None and i in self.reduce_idx:
                     recover_activations.append(
                         (xs, att_mask, pos_emb, mask_pad))
-                    xs, xs_lens, att_mask, mask_pad = \
-                        self.time_reduction_layer(xs, xs_lens, att_mask, mask_pad)
+                    # At each stride, keep even absolute indices. The
+                    # current queries and cached keys can start out of phase.
+                    if self.recover_idx is None:
+                        q = ((offset + factor - 1) // factor) % 2
+                        k = ((cache_start + factor - 1) // factor) % 2
+                        xs = xs[:, q:]
+                        mask_pad = mask_pad[:, :, q:]
+                        xs_lens = mask_pad.squeeze(1).sum(1)
+                        if att_mask.size(1) > 1:
+                            att_mask = att_mask[:, q:, :]
+                        att_mask = att_mask[:, :, k:]
+                        pos_emb = pos_emb[:, k:]
+                    if xs.size(1) > 0:
+                        xs, xs_lens, att_mask, mask_pad = \
+                            self.time_reduction_layer(xs, xs_lens, att_mask, mask_pad)
                     pos_emb = pos_emb[:, ::2, :]
                     index += 1
 
@@ -375,27 +390,30 @@ class SqueezeformerEncoder(nn.Module):
 
             factor = self.calculate_downsampling_factor(i)
 
-            xs, _, new_att_cache, new_cnn_cache = layer(
-                xs,
-                att_mask,
-                pos_emb,
-                att_cache=att_cache[i:i + 1][:, :, ::factor, :]
-                [:, :, :pos_emb.size(1) - xs.size(1), :]
-                if elayers > 0 else att_cache[:, :, ::factor, :],
-                cnn_cache=cnn_cache[i] if cnn_cache.size(0) > 0 else cnn_cache)
-            # NOTE(xcsong): After layer.forward
-            #   shape(new_att_cache) is (1, head, attention_key_size, d_k * 2),
-            #   shape(new_cnn_cache) is (b=1, hidden-dim, cache_t2)
-            cached_att \
-                = new_att_cache[:, :, next_cache_start // factor:, :]
-            cached_cnn = new_cnn_cache.unsqueeze(0)
-            cached_att = cached_att.unsqueeze(3).\
-                repeat(1, 1, 1, factor, 1).flatten(2, 3)
-            if i == 0:
-                # record length for the first block as max length
-                max_att_len = cached_att.size(2)
-            r_att_cache.append(cached_att[:, :, :max_att_len, :])
-            r_cnn_cache.append(cached_cnn)
+            phase = (-cache_start) % factor
+            start = next_cache_start
+            if self.recover_idx is not None:
+                # Recovery retains the original chunk-local stride.
+                phase = 0
+                start -= start % factor
+            keys = att_cache[i:i + 1, :, phase::factor, :]
+            if self.recover_idx is not None:
+                keys = keys[:, :, :pos_emb.size(1) - xs.size(1), :]
+            conv = cnn_cache[i] if cnn_cache.size(0) > 0 else cnn_cache
+            if xs.size(1) > 0:
+                xs, _, keys, conv = layer(xs,
+                                          att_mask,
+                                          pos_emb,
+                                          att_cache=keys,
+                                          cnn_cache=conv)
+            # Keep the cache in embed-frame units even when this chunk
+            # produced no samples. Only aligned slots are read next time.
+            cached_att = keys.repeat_interleave(factor, dim=2)
+            if phase:
+                cached_att = nn.functional.pad(cached_att, (0, 0, phase, 0))
+            end = start + attention_key_size - next_cache_start
+            r_att_cache.append(cached_att[:, :, start:end, :])
+            r_cnn_cache.append(conv.unsqueeze(0))
         # NOTE(xcsong): shape(r_att_cache) is (elayers, head, ?, d_k * 2),
         #   ? may be larger than cache_t1, it depends on required_cache_size
         r_att_cache = torch.cat(r_att_cache, dim=0)
@@ -461,7 +479,8 @@ class SqueezeformerEncoder(nn.Module):
                     chunk_xs, offset, required_cache_size,
                     att_cache, cnn_cache)
             outputs.append(y)
-            offset += y.size(1)
+            # Every non-final window consumes a full chunk before reduction.
+            offset += decoding_chunk_size
         ys = torch.cat(outputs, 1)
         masks = torch.ones((1, 1, ys.size(1)),
                            device=ys.device,
