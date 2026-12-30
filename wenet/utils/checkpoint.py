@@ -12,15 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import datetime
 import logging
 import os
 import re
-
-import yaml
-import torch
 from collections import OrderedDict
 
-import datetime
+import torch
+import yaml
 
 
 def load_checkpoint(model: torch.nn.Module, path: str) -> dict:
@@ -40,6 +39,12 @@ def load_checkpoint(model: torch.nn.Module, path: str) -> dict:
     if os.path.exists(info_path):
         with open(info_path, 'r') as fin:
             configs = yaml.load(fin, Loader=yaml.FullLoader)
+    # step_N.yaml has the last finished step, but epoch_N.yaml has the number of
+    # finished steps, which is one more. Always return the last finished step.
+    # Epoch checkpoints of v3.0 ('lr' instead of 'lrs') already have that.
+    if str(configs.get('tag')).startswith('epoch_') and 'step' in configs \
+            and 'lr' not in configs:
+        configs['step'] -= 1
     return configs
 
 

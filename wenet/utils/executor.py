@@ -21,11 +21,11 @@ from contextlib import nullcontext
 # if your python version < 3.7 use the below one
 # from contextlib import suppress as nullcontext
 import torch
-from wenet.utils.common import StepTimer
 
-from wenet.utils.train_utils import (wenet_join, batch_forward, batch_backward,
-                                     update_parameter_and_lr, log_per_step,
-                                     save_model)
+from wenet.utils.common import StepTimer
+from wenet.utils.train_utils import (batch_backward, batch_forward,
+                                     log_per_step, save_model,
+                                     update_parameter_and_lr, wenet_join)
 
 
 class Executor:
@@ -33,6 +33,9 @@ class Executor:
     def __init__(self,
                  global_step: int = 0,
                  device: torch.device = torch.device("cpu")):
+        # global_step is the last finished step, -1 for a new training.
+        # self.step is the number of scheduled steps so far. It also counts
+        # an update that was skipped because of nonfinite gradients.
         self.step = global_step + 1
         self.train_step_timer = None
         self.cv_step_timer = None
@@ -90,18 +93,26 @@ class Executor:
                                                     info_dict)
                 # write training: tensorboard && log
                 log_per_step(writer, info_dict, timer=self.train_step_timer)
+                if info_dict.get("train_engine", "torch_ddp") == "deepspeed":
+                    # DeepSpeed keeps accumulating across epochs
+                    step_done = info_dict["is_gradient_accumulation_boundary"]
+                else:
+                    step_done = (batch_idx + 1) % info_dict["accum_grad"] == 0
+                if not step_done:
+                    continue
+                # The cv below sees the updated model, as the cv of an epoch
+                self.step += 1
                 save_interval = info_dict.get('save_interval', sys.maxsize)
-                if (self.step +
-                        1) % save_interval == 0 and self.step != 0 and (
-                            batch_idx + 1) % info_dict["accum_grad"] == 0:
+                if self.step % save_interval == 0 and info_dict["step"] != 0:
                     import torch.distributed as dist
+
                     # Ensure all ranks start CV at the same time in step mode
                     dist.barrier()
                     loss_dict = self.cv(model, cv_data_loader, configs)
                     model.train()
                     info_dict.update({
                         "tag":
-                        "step_{}".format(self.step),
+                        "step_{}".format(info_dict["step"]),
                         "loss_dict":
                         loss_dict,
                         "save_time":
@@ -114,8 +125,6 @@ class Executor:
                     log_per_step(writer, info_dict)
                     # Ensure all ranks start Train at the same time in step mode
                     dist.barrier()
-                self.step += 1 if (batch_idx +
-                                   1) % info_dict["accum_grad"] == 0 else 0
 
     def cv(self, model, cv_data_loader, configs):
         ''' Cross validation on
