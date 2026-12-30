@@ -7,6 +7,7 @@ import sys
 import unicodedata
 
 remove_tag = True
+tag_pattern = re.compile(r'<[^<>\s]+>')
 spacelist = [' ', '\t', '\r', '\n']
 puncts = [
     '!', ',', '?', '、', '。', '！', '，', '；', '？', '：', '「', '」', '︰', '『', '』',
@@ -31,18 +32,20 @@ def characterize(string):
             res.append(char)
             i += 1
         else:
-            # some input looks like: <unk><noise>, we want to separate it to two words.
-            sep = ' '
-            if char == '<': sep = '>'
+            # Keep complete tags like <unk><噪声> separate, even with CJK text.
+            if char == '<':
+                tag = tag_pattern.match(string, i)
+                if tag:
+                    res.append(tag.group())
+                    i = tag.end()
+                    continue
             j = i + 1
             while j < len(string):
                 c = string[j]
-                if ord(c) >= 128 or (c in spacelist) or (c == sep):
+                if ord(c) >= 128 or c in spacelist or c in puncts:
                     break
-                if char != '<' and c in puncts:
+                if c == '<' and tag_pattern.match(string, j):
                     break
-                j += 1
-            if j < len(string) and string[j] == '>':
                 j += 1
             res.append(string[i:j])
             i = j
