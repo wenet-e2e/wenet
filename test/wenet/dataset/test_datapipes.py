@@ -1,4 +1,5 @@
 import io
+import json
 import tarfile
 from functools import partial
 
@@ -14,6 +15,8 @@ from wenet.dataset.datapipes import (InterlaveDataPipe, RepeatDatapipe,
 from wenet.dataset.processor import (DynamicBatchWindow, compute_fbank,
                                      decode_wav, detect_language, detect_task,
                                      padding, parse_json)
+from wenet.text.char_tokenizer import CharTokenizer
+from wenet.utils.init_dataset import init_dataset
 
 
 @pytest.mark.parametrize("data_list", [
@@ -304,3 +307,33 @@ def test_tar_file_and_group_drops_an_unparsable_example(bad_first):
 
     assert [example['key'] for example in result] == ['utt_good']
     assert result[0]['txt'] == 'hello'
+
+
+@pytest.mark.parametrize("dataset_type", ['asr', 'ssl'])
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_raw_dataset_skips_a_broken_line(tmp_path, dataset_type, position):
+    with open("test/resources/dataset/data.list", encoding='utf8') as fin:
+        lines = fin.read().splitlines()
+    keys = [json.loads(line)['key'] for line in lines]
+    assert len(keys) == 2
+    lines.insert(position, '{"key": "broken", "wav": ')
+    data_list = tmp_path / 'data.list'
+    data_list.write_text('\n'.join(lines) + '\n', encoding='utf8')
+    conf = {
+        'fbank_conf': {
+            'num_mel_bins': 80
+        },
+        'spec_aug': False,
+        'list_shuffle': False,
+        'shuffle': False,
+        'sort': False,
+        'batch_conf': {
+            'batch_type': 'static',
+            'batch_size': 1
+        }
+    }
+    tokenizer = CharTokenizer("test/resources/aishell2.words.txt")
+    dataset = init_dataset(dataset_type, 'raw', str(data_list), tokenizer,
+                           conf)
+
+    assert [key for batch in dataset for key in batch['keys']] == keys

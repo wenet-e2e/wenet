@@ -1,10 +1,12 @@
-from functools import partial
 import sys
+from functools import partial
 
 import torch
 from torch.nn.utils.rnn import pad_sequence
+
 from wenet.dataset import processor
-from wenet.dataset.datapipes import WenetRawDatasetSource, WenetTarShardDatasetSource
+from wenet.dataset.datapipes import (WenetRawDatasetSource,
+                                     WenetTarShardDatasetSource)
 
 
 def padding(data):
@@ -68,7 +70,8 @@ def Dataset(data_type, data_list_file, conf=None, partition=True):
                                         shuffle=list_shuffle,
                                         shuffle_size=list_shuffle_size,
                                         cycle=cycle)
-        dataset = dataset.map(processor.parse_json)
+        # After an error, a plain map ends and the rest of the list is lost
+        dataset = dataset.map_ignore_error(processor.parse_json)
     else:
         dataset = WenetTarShardDatasetSource(data_list_file,
                                              partition=partition,

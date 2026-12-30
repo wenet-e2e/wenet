@@ -57,7 +57,8 @@ def Dataset(data_type,
                                         shuffle=list_shuffle,
                                         shuffle_size=list_shuffle_size,
                                         cycle=cycle)
-        dataset = dataset.map(processor.parse_json)
+        # After an error, a plain map ends and the rest of the list is lost
+        dataset = dataset.map_ignore_error(processor.parse_json)
     else:
         dataset = WenetTarShardDatasetSource(data_list_file,
                                              partition=partition,
