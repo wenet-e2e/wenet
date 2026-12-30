@@ -24,8 +24,8 @@ import yaml
 from torch.utils.data import DataLoader
 
 from wenet.dataset.dataset import Dataset
-from wenet.utils.common import \
-    TORCH_NPU_AVAILABLE  # noqa just ensure to check torch-npu
+from wenet.utils.common import (  # noqa just ensure to check torch-npu
+    TORCH_NPU_AVAILABLE, str_to_bool)
 from wenet.utils.config import override_config
 from wenet.utils.context_graph import ContextGraph
 from wenet.utils.ctc_utils import get_blank_id
@@ -180,7 +180,7 @@ def get_args():
                                 bias using decoding-graph for biasing''')
 
     parser.add_argument('--use_lora',
-                        type=bool,
+                        type=str_to_bool,
                         default=False,
                         help='''Whether to use lora for biasing''')
     parser.add_argument("--lora_ckpt_path",
