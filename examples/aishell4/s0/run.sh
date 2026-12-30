@@ -198,4 +198,3 @@ if [ ${stage} -le 6 ] && [ ${stop_stage} -ge 6 ]; then
     --output_file $dir/final.zip \
     --output_quant_file $dir/final_quant.zip
 fi
-
