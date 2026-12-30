@@ -157,8 +157,11 @@ def add_lora_args(parser):
                         default=False,
                         type=bool,
                         help="whether use the lora init, default is zero init.")
+    wenet_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    default_yaml = os.path.join(wenet_dir, 'models', 'finetune', 'lora',
+                                'config.yaml')
     parser.add_argument('--lora_init_yaml',
-                        default="wenet/finetune/lora/config.yaml",
+                        default=default_yaml,
                         type=str,
                         help='Path to the configuration YAML file')
     return parser
