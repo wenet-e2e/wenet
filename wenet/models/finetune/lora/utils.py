@@ -332,4 +332,4 @@ def reinit_lora_modules(name, module, init_config, **kwargs):
             module.weight.data -= offset
         except Exception as e:
             logging.warning(f"{e}")
-            breakpoint()
+            raise
