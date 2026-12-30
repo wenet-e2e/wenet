@@ -165,6 +165,25 @@ In general, attention_rescoring is the best method. Please see [U2 paper](https:
 `tools/compute-wer.py` will calculate the word (or char) error rate of the result. If you run the recipe without any change, you may get WER ~= 5%.
 
 
+For per-utterance error analysis, both `compute-wer.py` and `compute-cer.py` can
+write JSON Lines. For example, to include missing hypotheses as deletions, run
+
+```sh
+python tools/compute-wer.py --format=jsonl --mode=all test.ref test.hyp > scores.jsonl
+```
+
+Each `utterance` record contains the original `id` and an `alignment` of
+normalized `ref` and `hyp` tokens. The `op` field marks each pair as correct
+(`cor`), substituted (`sub`), deleted (`del`) or inserted (`ins`). A gap is
+`null`, independent of text padding and line wrapping. Check
+`hypothesis_present` to distinguish a missing ID from an empty transcript.
+
+An `overall` record follows the utterances, then a `cluster` record for each
+default and user-defined group, identified by `source` and `name`. Every record
+includes the reference length (`all`), the four operation counts and
+`error_rate_percent` (zero for an empty reference, as in the text report).
+Use `--v=0` to emit only the overall record.
+
 #### Stage 6: Export the trained model
 
 `wenet/bin/export_jit.py` will export the trained model using Libtorch. The exported model files can be easily used for inference in other programming languages such as C++.
