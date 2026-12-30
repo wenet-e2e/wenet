@@ -281,6 +281,9 @@ def attention_beam_search(
     # Let's assume B = batch_size and N = beam_size
     # 1. Encoder
     maxlen = encoder_out.size(1)
+    # Whisper has a position embedding for 448 tokens only
+    if hasattr(model, 'decode_maxlen'):
+        maxlen = min(maxlen, model.decode_maxlen)
     encoder_dim = encoder_out.size(2)
     running_size = batch_size * beam_size
     if getattr(model, 'special_tokens', None) is not None \
