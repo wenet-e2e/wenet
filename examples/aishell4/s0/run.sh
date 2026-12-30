@@ -110,7 +110,7 @@ if [ ${stage} -le 3 ] && [ ${stop_stage} -ge 3 ]; then
     else
       tools/make_raw_list.py --segments data/$x/segments \
         data/$x/wav.scp data/$x/text \
-        data/$x/data.list.raw
+        data/$x/data.list
     fi
   done
 fi
@@ -198,4 +198,3 @@ if [ ${stage} -le 6 ] && [ ${stop_stage} -ge 6 ]; then
     --output_file $dir/final.zip \
     --output_quant_file $dir/final_quant.zip
 fi
-
