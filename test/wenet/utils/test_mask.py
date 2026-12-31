@@ -1,7 +1,23 @@
 import pytest
 import torch
 
-from wenet.utils.mask import add_optional_chunk_mask
+from wenet.utils.mask import add_optional_chunk_mask, subsequent_chunk_mask
+
+
+@pytest.mark.parametrize(
+    "size, chunk_size", [(0, 3), (1, 4), (7, 1), (7, 3), (12, 4)]
+)
+@pytest.mark.parametrize("left", [-1, 0, 1, 3])
+def test_subsequent_chunk_mask(size, chunk_size, left):
+    # All frames within a chunk share the same attention window.
+    expected = torch.zeros(size, size, dtype=torch.bool)
+    for start in range(0, size, chunk_size):
+        first = 0 if left < 0 else max(0, start - left * chunk_size)
+        expected[start:start + chunk_size, first:start + chunk_size] = True
+
+    mask = subsequent_chunk_mask(size, chunk_size, left)
+    assert mask.dtype == torch.bool
+    assert torch.equal(mask, expected)
 
 
 @pytest.mark.parametrize("max_len", [0, 1])

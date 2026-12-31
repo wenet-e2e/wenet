@@ -113,15 +113,19 @@ def subsequent_chunk_mask(
          [1, 1, 1, 1],
          [1, 1, 1, 1]]
     """
-    ret = torch.zeros(size, size, device=device, dtype=torch.bool)
-    for i in range(size):
-        if num_left_chunks < 0:
-            start = 0
-        else:
-            start = max((i // chunk_size - num_left_chunks) * chunk_size, 0)
-        ending = min((i // chunk_size + 1) * chunk_size, size)
-        ret[i, start:ending] = True
-    return ret
+    if size == 0:
+        return torch.empty((0, 0), device=device, dtype=torch.bool)
+
+    # Frames in the same chunk attend to the same keys. Build one row
+    # per chunk on the target device and gather it for each query frame.
+    chunk_ids = torch.arange(size, device=device) // chunk_size
+    query_chunks = chunk_ids[::chunk_size].unsqueeze(1)
+    visible = chunk_ids <= query_chunks
+    if num_left_chunks >= 0:
+        visible &= chunk_ids >= query_chunks - num_left_chunks
+    if chunk_size == 1:
+        return visible
+    return visible.index_select(0, chunk_ids)
 
 
 def add_optional_chunk_mask(xs: torch.Tensor,
