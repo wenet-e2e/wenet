@@ -28,7 +28,7 @@ num_nodes=1
 # modify this to your AISHELL-2 data path
 # Note: the evaluation data (dev & test) is available at AISHELL.
 # Please download it from http://aishell-eval.oss-cn-beijing.aliyuncs.com/TEST%26DEV%20DATA.zip
-train_set=/cfs/share/corpus/aishell-2/AISHELL-2/iOS/data
+trn_set=/cfs/share/corpus/aishell-2/AISHELL-2/iOS/data
 dev_set=/cfs/share/corpus/aishell-2/AISHELL-DEV-TEST-SET/iOS/dev
 test_set=/cfs/share/corpus/aishell-2/AISHELL-DEV-TEST-SET/iOS/test
 
@@ -66,7 +66,7 @@ deepspeed_save_states="model_only"
 
 if [ ${stage} -le 0 ] && [ ${stop_stage} -ge 0 ]; then
     # Data preparation
-    local/prepare_data.sh ${train_set} data/local/${train_set} data/${train_set} || exit 1;
+    local/prepare_data.sh ${trn_set} data/local/${train_set} data/${train_set} || exit 1;
     local/prepare_data.sh ${dev_set} data/local/dev data/dev || exit 1;
     local/prepare_data.sh ${test_set} data/local/test data/test || exit 1;
 fi
