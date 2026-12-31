@@ -1,3 +1,4 @@
+import json
 import runpy
 import subprocess
 import sys
@@ -372,3 +373,54 @@ def test_missing_hypothesis_modes(script, tmp_path):
     assert strict.returncode != 0
     assert "missing" in strict.stderr
     assert score("--mode=unknown").returncode != 0
+
+
+def score_jsonl(script, tmp_path, *options):
+    path = Path(__file__).resolve().parents[2] / "tools" / script
+    output = subprocess.check_output([
+        sys.executable, "-X", "utf8", str(path), "--format=jsonl", *options,
+        str(tmp_path / "ref"), str(tmp_path / "hyp")
+    ], encoding="utf-8", cwd=tmp_path)
+    return [json.loads(line) for line in output.splitlines()]
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_jsonl_alignment_and_counts(script, tmp_path):
+    (tmp_path / "ref").write_text('例_1 a b 语\nempty c\nlost d\nextra\n',
+                                  encoding="utf-8")
+    (tmp_path / "hyp").write_text('例_1 a " 语\nempty\nextra _\n',
+                                  encoding="utf-8")
+    cluster = tmp_path / "cluster"
+    cluster.write_text("<English> a b </English>", encoding="utf-8")
+
+    records = score_jsonl(script, tmp_path, "--mode=all", "--maxw=1",
+                          "--padding-symbol=underline", f"--cluster={cluster}")
+    first, empty, lost, extra, overall, *clusters = records
+    assert first["type"] == "utterance" and first["id"] == "例_1"
+    assert first["alignment"] == [
+        {"ref": "A", "hyp": "A", "op": "cor"},
+        {"ref": "B", "hyp": '"', "op": "sub"},
+        {"ref": "语", "hyp": "语", "op": "cor"},
+    ]
+    assert empty["hypothesis_present"] and not lost["hypothesis_present"]
+    assert lost["alignment"] == [{"ref": "D", "hyp": None, "op": "del"}]
+    assert extra["alignment"] == [{"ref": None, "hyp": "_", "op": "ins"}]
+    assert extra["error_rate_percent"] == 0.0
+    assert overall == {
+        "type": "overall", "all": 5, "cor": 2, "sub": 1, "del": 2, "ins": 1,
+        "error_rate_percent": 80.0
+    }
+    assert [(r["source"], r["all"]) for r in clusters
+            if r["name"] == "English"] == [("default", 4), ("custom", 2)]
+    assert score_jsonl(script, tmp_path, "--mode=all", "--v=0") == [overall]
+
+
+@pytest.mark.parametrize("script", ["compute-wer.py", "compute-cer.py"])
+def test_jsonl_missing_hypotheses(script, tmp_path):
+    (tmp_path / "ref").write_text("missing word\n", encoding="utf-8")
+    (tmp_path / "hyp").write_text("", encoding="utf-8")
+    summary, = score_jsonl(script, tmp_path)
+    assert summary["type"] == "overall" and summary["all"] == 0
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        score_jsonl(script, tmp_path, "--mode=strict")
+    assert not error.value.output
