@@ -181,7 +181,6 @@ if [ ${stage} -le 5 ] && [ ${stop_stage} -ge 5 ]; then
   ctc_weight=0.5
   for test in $recog_set; do
     result_dir=$dir/${test}
-    mkdir -p $test_dir
     python wenet/bin/recognize.py --gpu 0 \
       --modes $decode_modes \
       --config $dir/train.yaml \
@@ -197,12 +196,6 @@ if [ ${stage} -le 5 ] && [ ${stop_stage} -ge 5 ]; then
 
     for mode in $decode_modes; do
       test_dir=$result_dir/$mode
-      cp $test_dir/text $test_dir/text_bpe
-      cut -f2- -d " " $test_dir/text_bpe > $test_dir/text_bpe_value_tmp
-      cut -f1 -d " " $test_dir/text_bpe > $test_dir/text_bpe_key_tmp
-      tools/spm_decode --model=${bpemodel}.model --input_format=piece \
-        < $test_dir/text_bpe_value_tmp | sed -e "s/▁/ /g" > $test_dir/text_value_tmp
-      paste -d " " $test_dir/text_bpe_key_tmp $test_dir/text_value_tmp > $test_dir/text
       python tools/compute-wer.py --char=1 --v=1 \
         $wave_data/$test/text $test_dir/text > $test_dir/wer
     done
@@ -265,4 +258,3 @@ if [ ${stage} -le 7 ] && [ ${stop_stage} -ge 7 ]; then
     tail $dir/lm_with_runtime_${test}/wer
   done
 fi
-
