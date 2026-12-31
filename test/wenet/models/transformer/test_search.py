@@ -178,6 +178,31 @@ def test_rescoring_uses_only_tokens_and_eos(whisper, reverse_weight):
     assert best.tokens_confidence == pytest.approx(expected)
 
 
+@pytest.mark.parametrize('logps, expected', [
+    ([0., 0.], ([1], [3], 0.)),
+    ([float('nan'), 0.], ([2], [4], 0.)),
+])
+def test_rescoring_skips_nan_and_keeps_first_tie(logps, expected):
+    class Decoder(UniformDecoderModel):
+        def forward_attention_decoder(self, hyps, *args):
+            out = torch.full((*hyps.shape, VOCAB_SIZE), -float('inf'))
+            for i, (token, logp) in enumerate(zip([1, 2], logps)):
+                out[i, 0, token] = logp
+                out[i, 1, self.eos_symbol()] = 0.
+            return out, torch.empty(0)
+
+    beam = DecodeResult([], nbest=[[1], [2]], nbest_scores=[0., 0.],
+                        nbest_times=[[3], [4]])
+    result = attention_rescoring(Decoder(), [beam], torch.zeros(1, 2, 4),
+                                 torch.tensor([2]))[0]
+    tokens, times, score = expected
+    assert result.tokens == tokens
+    assert result.times == times
+    assert result.score == pytest.approx(score)
+    assert result.confidence == pytest.approx(1.)
+    assert result.tokens_confidence == pytest.approx([1.])
+
+
 @pytest.mark.parametrize("num_frames", [0, 1, 63, 64, 65, 129])
 def test_ctc_prefix_search_respects_frame_count(num_frames):
     # The first item has a repeated token separated by blank at a block

@@ -91,7 +91,11 @@ def test_attention_rescoring_does_not_depend_on_batch(model, utterances,
     for result, utt in zip(batched, utterances):
         alone = rescore(model, [utt], reverse_weight)[0]
         assert result.tokens == alone.tokens
+        assert result.times == alone.times
         assert result.score == pytest.approx(alone.score, abs=1e-4)
+        assert result.confidence == pytest.approx(alone.confidence, abs=1e-4)
+        assert result.tokens_confidence == pytest.approx(
+            alone.tokens_confidence, abs=1e-4)
 
 
 @torch.no_grad()
