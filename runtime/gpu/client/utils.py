@@ -49,6 +49,11 @@ def _levenshtein_distance(ref, hyp):
 
 
 def cal_cer(references, predictions):
+    """Compute corpus CER: total edits over total reference characters.
+
+    If the references have no characters, return 0.0 as the WER/CER scoring
+    tools do.
+    """
     errors = 0
     lengths = 0
     for ref, pred in zip(references, predictions):
@@ -57,4 +62,6 @@ def cal_cer(references, predictions):
         cur_error = _levenshtein_distance(cur_ref, cur_hyp)
         errors += cur_error
         lengths += len(cur_ref)
+    if lengths == 0:
+        return 0.0
     return float(errors) / lengths
