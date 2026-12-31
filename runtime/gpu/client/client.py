@@ -12,15 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import argparse
 import multiprocessing
+import os
 from multiprocessing import Pool
 
-import argparse
-import os
-import tritonclient.grpc as grpcclient
-from utils import cal_cer
-from speech_client import *
 import numpy as np
+import tritonclient.grpc as grpcclient
+from speech_client import *
+from utils import cal_cer
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -185,5 +185,5 @@ if __name__ == "__main__":
 
     predictions = [item for sublist in predictions for item in sublist]
     if transcripts:
-        cer = cal_cer(predictions, transcripts)
+        cer = cal_cer(transcripts, predictions)
         print("CER is: {}".format(cer))
