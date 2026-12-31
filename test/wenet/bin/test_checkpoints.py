@@ -107,6 +107,28 @@ def test_freeze_modules(tmp_path):
     assert not any(name.startswith('encoder.') for name in changed)
 
 
+def test_freeze_modules_with_lora(tmp_path):
+    config = tmp_path / 'conf.yaml'
+    config.write_text(yaml.dump(CONFIG))
+    data = 'test/resources/dataset/data.list'
+    run('wenet/bin/train.py', '--device', 'cpu', '--ddp.dist_backend', 'gloo',
+        '--config', config, '--train_data', data, '--cv_data', data,
+        '--model_dir', tmp_path, '--tensorboard_dir', tmp_path / 'tensorboard',
+        '--num_workers', 1, '--prefetch', 2, '--use_lora', 'true',
+        '--freeze_modules', 'encoder')
+    before = torch.load(tmp_path / 'init.pt')
+    after = torch.load(tmp_path / 'epoch_0.pt')
+    # LoRA parameters inside the frozen module are frozen too
+    assert any(name.startswith('encoder.') and 'lora_' in name
+               for name in before)
+    changed = [
+        name for name in before if not torch.equal(before[name], after[name])
+    ]
+    assert any(name.startswith('decoder.') for name in changed)
+    assert any(name.startswith('ctc.') for name in changed)
+    assert not any(name.startswith('encoder.') for name in changed)
+
+
 def test_average_last_checkpoints(tmp_path):
     names = ['init', 'epoch_0', 'epoch_1', 'epoch_2', 'avg_3']
     for i, name in enumerate(names):
