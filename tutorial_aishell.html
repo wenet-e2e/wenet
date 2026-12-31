@@ -243,6 +243,21 @@ You could use tensorboard to monitor the loss.</p>
 <li><p>WER evaluation</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">tools/compute-wer.py</span></code> will calculate the word (or char) error rate of the result. If you run the recipe without any change, you may get WER ~= 5%.</p>
+<p>For per-utterance error analysis, both <code class="docutils literal notranslate"><span class="pre">compute-wer.py</span></code> and <code class="docutils literal notranslate"><span class="pre">compute-cer.py</span></code> can
+write JSON Lines. For example, to include missing hypotheses as deletions, run</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>tools/compute-wer.py<span class="w"> </span>--format<span class="o">=</span>jsonl<span class="w"> </span>--mode<span class="o">=</span>all<span class="w"> </span>test.ref<span class="w"> </span>test.hyp<span class="w"> </span>&gt;<span class="w"> </span>scores.jsonl
+</pre></div>
+</div>
+<p>Each <code class="docutils literal notranslate"><span class="pre">utterance</span></code> record contains the original <code class="docutils literal notranslate"><span class="pre">id</span></code> and an <code class="docutils literal notranslate"><span class="pre">alignment</span></code> of
+normalized <code class="docutils literal notranslate"><span class="pre">ref</span></code> and <code class="docutils literal notranslate"><span class="pre">hyp</span></code> tokens. The <code class="docutils literal notranslate"><span class="pre">op</span></code> field marks each pair as correct
+(<code class="docutils literal notranslate"><span class="pre">cor</span></code>), substituted (<code class="docutils literal notranslate"><span class="pre">sub</span></code>), deleted (<code class="docutils literal notranslate"><span class="pre">del</span></code>) or inserted (<code class="docutils literal notranslate"><span class="pre">ins</span></code>). A gap is
+<code class="docutils literal notranslate"><span class="pre">null</span></code>, independent of text padding and line wrapping. Check
+<code class="docutils literal notranslate"><span class="pre">hypothesis_present</span></code> to distinguish a missing ID from an empty transcript.</p>
+<p>An <code class="docutils literal notranslate"><span class="pre">overall</span></code> record follows the utterances, then a <code class="docutils literal notranslate"><span class="pre">cluster</span></code> record for each
+default and user-defined group, identified by <code class="docutils literal notranslate"><span class="pre">source</span></code> and <code class="docutils literal notranslate"><span class="pre">name</span></code>. Every record
+includes the reference length (<code class="docutils literal notranslate"><span class="pre">all</span></code>), the four operation counts and
+<code class="docutils literal notranslate"><span class="pre">error_rate_percent</span></code> (zero for an empty reference, as in the text report).
+Use <code class="docutils literal notranslate"><span class="pre">--v=0</span></code> to emit only the overall record.</p>
 </section>
 <section id="stage-6-export-the-trained-model">
 <h3>Stage 6: Export the trained model<a class="headerlink" href="#stage-6-export-the-trained-model" title="Link to this heading"></a></h3>
