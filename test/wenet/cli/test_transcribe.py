@@ -25,18 +25,35 @@ class PeriodAfterEveryWord(torch.nn.Module):
         return log_probs, lens
 
 
-@pytest.mark.parametrize("own_punc_dir", [True, False])
-def test_punc_option(tmp_path, monkeypatch, capsys, own_punc_dir):
+@pytest.fixture
+def punc_model_dir(tmp_path):
     torch.jit.script(PeriodAfterEveryWord()).save(str(tmp_path / "final.zip"))
     (tmp_path / "units.txt").write_text("<blank> 0\n<unk> 1\n")
     (tmp_path / "jieba_usr_dict").write_text("")
+    return tmp_path
+
+
+@pytest.fixture
+def punc_model(punc_model_dir, monkeypatch):
+    punc = transcribe.load_punc_model(str(punc_model_dir))
+    # one word per character, as jieba may not be installed
+    monkeypatch.setattr("wenet.cli.punc_model.jieba.cut",
+                        lambda text, HMM: list(text), raising=False)
+    return punc
+
+
+@pytest.mark.parametrize("punc_dir_option",
+                         [None, "-pm", "--punc_model_dir"])
+def test_punc_option(punc_model_dir, monkeypatch, capsys,
+                     punc_dir_option):
     model = SimpleNamespace(transcribe=lambda wav: SimpleNamespace(
         text="hello world"))
     monkeypatch.setattr(transcribe, "load_model", lambda *a, **kw: model)
-    monkeypatch.setattr(Hub, "download_model", lambda name: str(tmp_path))
+    monkeypatch.setattr(Hub, "download_model",
+                        lambda name: str(punc_model_dir))
     argv = ["wenet", "--punc", "audio.wav"]
-    if own_punc_dir:
-        argv += ["-pm", str(tmp_path)]
+    if punc_dir_option is not None:
+        argv += [punc_dir_option, str(punc_model_dir)]
     monkeypatch.setattr(sys, "argv", argv)
 
     transcribe.main()
@@ -49,17 +66,40 @@ def test_punc_option(tmp_path, monkeypatch, capsys, own_punc_dir):
     ("how are you?", " how are you?"),
     ("play b2b 5", " play b2b 5"),
     ("in 5天", " in 5天"),
+    ("t 3航站楼", " t 3航站楼"),
     ("一年365天", "一年365天"),
     ("有 3 个", "有3个"),
+    ("你好 365 days", "你好365 days"),
+    ("in 365 days, too", " in 365 days, too"),
 ])
-def test_punc_keeps_space_between_ascii_words(tmp_path, monkeypatch, text,
-                                              expected):
-    torch.jit.script(PeriodAfterEveryWord()).save(str(tmp_path / "final.zip"))
-    (tmp_path / "units.txt").write_text("<blank> 0\n<unk> 1\n")
-    (tmp_path / "jieba_usr_dict").write_text("")
-    punc = transcribe.load_punc_model(str(tmp_path))
-    # one word per character, as jieba may not be installed
-    monkeypatch.setattr("wenet.cli.punc_model.jieba.cut",
-                        lambda text, HMM: list(text), raising=False)
+def test_punc_keeps_space_between_ascii_words(punc_model, text, expected):
+    assert punc_model(text).replace("。", "") == expected
 
-    assert punc(text).replace("。", "") == expected
+
+@pytest.mark.parametrize("text, expected", [
+    ("in 365 days", " in。 365。 days。"),
+    ("how are you?", " how。 are。 you?。"),
+    ("in 5天", " in。 5。天。"),
+    ("有 3 个", "有。3。个。"),
+])
+def test_punc_keeps_punctuation_after_its_word(punc_model, text, expected):
+    assert punc_model(text) == expected
+
+
+def test_punc_batch(punc_model):
+    assert punc_model.add_punc_batch(["in 365 days", "how are you?"]) == [
+        " in。 365。 days。", " how。 are。 you?。"
+    ]
+
+
+@pytest.mark.parametrize("text", ["", " ", "   ", "\t\n"])
+def test_punc_empty_text(punc_model, monkeypatch, text):
+    def fail_on_empty(texts):
+        raise AssertionError("the model should not run on empty text")
+
+    monkeypatch.setattr(punc_model, "add_punc_batch", fail_on_empty)
+    assert punc_model(text) == ""
+
+
+def test_split_words(punc_model):
+    assert punc_model.split_words("in 365 days") == ["in", "365", "days"]

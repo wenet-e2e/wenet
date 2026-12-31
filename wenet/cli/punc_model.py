@@ -109,7 +109,7 @@ class PuncModel:
         return result
 
     def __call__(self, text: str):
-        if text != '':
+        if text.strip() != '':
             r = self.add_punc_batch([text])[0]
             return r
         return ''
