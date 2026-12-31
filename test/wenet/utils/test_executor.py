@@ -142,11 +142,19 @@ def test_resume_is_like_uninterrupted_training(process_group, tmp_path, tag):
         infos = yaml.safe_load((tmp_path / (name + '.yaml')).read_text())
         assert (infos['tag'], infos['step']) == (name, step)
 
+    expected_start_lrs = [
+        group['lr'] for group in trainer.optimizer.param_groups
+    ]
     expected = trainer.run_epoch(1)
     assert expected[:3] == ([2, 2, 3, 3], [4, 4], 3)
     resume_dir = tmp_path / 'resume'
     resume_dir.mkdir()
     resumed = Trainer(resume_dir, str(tmp_path / '{}.pt'.format(tag)))
+    # The first update after the resume uses the lr of the next step
+    resumed_start_lrs = [
+        group['lr'] for group in resumed.optimizer.param_groups
+    ]
+    assert resumed_start_lrs == expected_start_lrs
     assert resumed.run_epoch(1) == expected
     assert (resume_dir / 'step_3.pt').exists()
 
