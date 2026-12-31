@@ -258,4 +258,3 @@ if [ ${stage} -le 7 ] && [ ${stop_stage} -ge 7 ]; then
     tail $dir/lm_with_runtime_${test}/wer
   done
 fi
-
