@@ -159,40 +159,23 @@ if [ ${stage} -le 5 ] && [ ${stop_stage} -ge 5 ]; then
   decoding_chunk_size=
   ctc_weight=0.5
   reverse_weight=0.0
+  result_dir=$dir/test
+  python wenet/bin/recognize.py --gpu 0 \
+    --modes $decode_modes \
+    --config $dir/train.yaml \
+    --data_type $data_type \
+    --test_data data/test/data.list \
+    --checkpoint $decode_checkpoint \
+    --beam_size 10 \
+    --batch_size 1 \
+    --blank_penalty 0.0 \
+    --ctc_weight $ctc_weight \
+    --reverse_weight $reverse_weight \
+    --result_dir $result_dir \
+    ${decoding_chunk_size:+--decoding_chunk_size $decoding_chunk_size}
   for mode in ${decode_modes}; do
-  {
-    test_dir=$dir/test_${mode}
-    mkdir -p $test_dir
-    python wenet/bin/recognize.py --gpu 0 \
-      --mode $mode \
-      --config $dir/train.yaml \
-      --data_type $data_type \
-      --test_data data/test/data.list \
-      --checkpoint $decode_checkpoint \
-      --beam_size 10 \
-      --batch_size 1 \
-      --blank_penalty 0.0 \
-      --ctc_weight $ctc_weight \
-      --reverse_weight $reverse_weight \
-      --result_file $test_dir/text \
-      ${decoding_chunk_size:+--decoding_chunk_size $decoding_chunk_size} \
-      --connect_symbol ▁
+    test_dir=$result_dir/$mode
     python tools/compute-wer.py --char=1 --v=1 \
       data/test/text $test_dir/text > $test_dir/wer
-  } &
-  done
-  wait
-fi
-
-if [ ${stage} -le 6 ] && [ ${stop_stage} -ge 6 ]; then
-  # compute wer
-  for mode in ${decode_modes}; do
-    for test_set in test; do
-     test_dir=$dir/test_${mode}
-     sed 's:▁: :g' $test_dir/text > $test_dir/text.norm
-     python tools/compute-wer.py --char=1 --v=1 \
-       data/$test_set/text $test_dir/text.norm > $test_dir/wer
-    done
   done
 fi
-

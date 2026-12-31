@@ -42,3 +42,46 @@ def test_stage_four_reports_training_failure(tmp_path):
     assert config["cmvn"] == "global_cmvn"
     assert (tmp_path / config["cmvn_conf"]["cmvn_file"]).read_bytes() == (
         train / "global_cmvn").read_bytes()
+
+
+# Writes the plain text that recognize.py writes, for the keys of the test data
+RECOGNIZE_STUB = """
+import argparse
+from pathlib import Path
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--test_data", required=True)
+parser.add_argument("--result_dir", required=True)
+parser.add_argument("--modes", nargs="+")
+args, _ = parser.parse_known_args()
+key = Path(args.test_data).read_text().strip()
+for mode in args.modes:
+    result = Path(args.result_dir) / mode
+    result.mkdir(parents=True, exist_ok=True)
+    (result / "text").write_text(f"{key} BONJOUR MONDE\\n")
+"""
+
+
+def test_decoding_stage(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    recipe = root / "examples/commonvoice/fr"
+    for name in ("path.sh", "tools"):
+        (tmp_path / name).symlink_to(recipe / name)
+    bin_dir = tmp_path / "wenet/bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "recognize.py").write_text(RECOGNIZE_STUB)
+    # run.sh always averages, only the decoding matters here
+    (bin_dir / "average_model.py").write_text("")
+    data = tmp_path / "data/test"
+    data.mkdir(parents=True)
+    (data / "data.list").write_text("utt\n")
+    (data / "text").write_text("utt BONJOUR MONDE\n")
+
+    subprocess.run([
+        "bash", str(recipe / "run.sh"), "--stage", "5", "--stop_stage", "5"
+    ], cwd=tmp_path, check=True)
+
+    for mode in ("attention", "attention_rescoring"):
+        result = tmp_path / "exp/conformer/test" / mode
+        assert (result / "text").read_text() == "utt BONJOUR MONDE\n"
+        assert "Overall -> 0.00 % N=2 C=2" in (result / "wer").read_text()
