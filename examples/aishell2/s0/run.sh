@@ -150,7 +150,7 @@ if [ ${stage} -le 5 ] && [ ${stop_stage} -ge 5 ]; then
     python wenet/bin/recognize.py --gpu 0 \
       --modes $decode_modes \
       --config $dir/train.yaml \
-      --data_type $data_type \
+      --data_type raw \
       --test_data data/test/data.list \
       --checkpoint $decode_checkpoint \
       --beam_size 10 \
