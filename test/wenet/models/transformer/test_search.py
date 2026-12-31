@@ -1,3 +1,4 @@
+import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -5,7 +6,8 @@ import pytest
 import torch
 
 from wenet.models.transformer.decoder import TransformerDecoder
-from wenet.models.transformer.search import (attention_beam_search,
+from wenet.models.transformer.search import (DecodeResult,
+                                             attention_beam_search,
                                              attention_rescoring,
                                              ctc_prefix_beam_search)
 from wenet.utils.context_graph import ContextGraph
@@ -125,6 +127,80 @@ def test_whisper_rescoring_prefixes(infos, expected):
                         torch.tensor([2, 2]), infos=infos)
     assert prefixes == [[prefix] * len(result.nbest)
                         for prefix, result in zip(expected, results)]
+
+
+@pytest.mark.parametrize('whisper', [False, True])
+@pytest.mark.parametrize('reverse_weight', [0., 0.3])
+def test_rescoring_uses_only_tokens_and_eos(whisper, reverse_weight):
+    class Decoder(UniformDecoderModel):
+        def forward_attention_decoder(self, hyps, *args):
+            start = 3 if whisper else 0
+            # Leave prefix and padding positions at -inf.
+            out = torch.full((*hyps.shape, VOCAB_SIZE), -float('inf'))
+            rev = out.clone()
+            for scores in (out, rev):
+                scores[0, start, self.eos_symbol()] = -0.5
+                scores[1, start + 2, self.eos_symbol()] = -0.3
+                scores[2, start:start + 4] = -2.
+            out[1, start, 1] = -0.1
+            out[1, start + 1, 2] = -0.2
+            rev[1, start, 2] = -0.6
+            rev[1, start + 1, 1] = -0.4
+            return out, rev
+
+    model = Decoder()
+    if whisper:
+        model.special_tokens = dict(sot=1, transcribe=5, translate=6,
+                                    no_timestamps=7, eot=model.eos_symbol())
+    beam = DecodeResult([], nbest=[[], [1, 2], [2, 1, 3]],
+                        nbest_scores=[-2., -0.2, -1.],
+                        nbest_times=[[], [4, 7], [2, 3, 4]])
+
+    def rescore(weight):
+        return attention_rescoring(model, [beam], torch.zeros(1, 2, 4),
+                                   torch.tensor([2]), ctc_weight=weight,
+                                   reverse_weight=reverse_weight)[0]
+
+    empty = rescore(0.)
+    assert empty.tokens == empty.tokens_confidence == []
+    assert empty.confidence == pytest.approx(math.exp(-0.5))
+
+    best = rescore(0.5)
+    assert best.tokens == [1, 2]
+    assert best.times == [4, 7]
+    attention = -0.6 * (1 - reverse_weight) - 1.3 * reverse_weight
+    assert best.score == pytest.approx(attention - 0.1)
+    assert best.confidence == pytest.approx(math.exp(attention / 3))
+    expected = [math.exp(-0.1), math.exp(-0.2)]
+    if reverse_weight:
+        expected = [(x + math.exp(y)) / 2
+                    for x, y in zip(expected, [-0.4, -0.6])]
+    assert best.tokens_confidence == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('logps, expected', [
+    ([0., 0.], ([1], [3], 0.)),
+    ([float('nan'), 0.], ([2], [4], 0.)),
+])
+def test_rescoring_skips_nan_and_keeps_first_tie(logps, expected):
+    class Decoder(UniformDecoderModel):
+        def forward_attention_decoder(self, hyps, *args):
+            out = torch.full((*hyps.shape, VOCAB_SIZE), -float('inf'))
+            for i, (token, logp) in enumerate(zip([1, 2], logps)):
+                out[i, 0, token] = logp
+                out[i, 1, self.eos_symbol()] = 0.
+            return out, torch.empty(0)
+
+    beam = DecodeResult([], nbest=[[1], [2]], nbest_scores=[0., 0.],
+                        nbest_times=[[3], [4]])
+    result = attention_rescoring(Decoder(), [beam], torch.zeros(1, 2, 4),
+                                 torch.tensor([2]))[0]
+    tokens, times, score = expected
+    assert result.tokens == tokens
+    assert result.times == times
+    assert result.score == pytest.approx(score)
+    assert result.confidence == pytest.approx(1.)
+    assert result.tokens_confidence == pytest.approx([1.])
 
 
 @pytest.mark.parametrize("num_frames", [0, 1, 63, 64, 65, 129])
