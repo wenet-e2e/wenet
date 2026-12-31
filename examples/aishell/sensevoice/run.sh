@@ -148,7 +148,7 @@ if [ ${stage} -le 3 ] && [ ${stop_stage} -ge 3 ]; then
   # Export the best model you want
   python wenet/bin/export_jit.py \
     --config $dir/train.yaml \
-    --checkpoint $dir/avg_${average_num}.pt \
+    --checkpoint $dir/avg_${average_num}_maxepoch_${max_epoch}.pt \
     --output_file $dir/final.zip \
     --output_quant_file $dir/final_quant.zip
 fi
