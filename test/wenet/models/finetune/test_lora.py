@@ -6,6 +6,7 @@ import torch
 from wenet.models.finetune.lora.layers import Linear
 from wenet.models.finetune.lora.utils import (inject_lora_to_model,
                                               reinit_lora_modules)
+from wenet.models.paraformer.layers import SanmEncoder
 from wenet.models.transformer.encoder import (ConformerEncoder,
                                               TransformerEncoder)
 from wenet.utils.checkpoint import load_checkpoint, save_checkpoint
@@ -41,6 +42,37 @@ def test_injected_lora_keeps_the_output(bias):
     assert all('lora_' in key for key in result.missing_keys)
     encoder.eval()
     actual, _ = encoder(xs, xs_lens)
+    torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize(
+    "encoder_class, kwargs",
+    [
+        # linear_k and linear_v are smaller than the input
+        (TransformerEncoder, dict(n_kv_head=1, head_dim=8)),
+        # linear_q, linear_k and linear_v are smaller, linear_out is larger
+        (TransformerEncoder, dict(head_dim=4)),
+        # linear_q_k_v is three times as large
+        (SanmEncoder, dict()),
+    ])
+def test_injected_lora_keeps_the_size(encoder_class, kwargs):
+    torch.manual_seed(777)
+    encoder = encoder_class(80,
+                            output_size=16,
+                            attention_heads=2,
+                            linear_units=16,
+                            num_blocks=2,
+                            **kwargs).eval()
+    xs, xs_lens = torch.randn(1, 40, 80), torch.tensor([40])
+    expected, _ = encoder(xs, xs_lens)
+    checkpoint = encoder.state_dict()
+
+    lora_list = LORA_CONF['lora_list'] + ['linear_q_k_v']
+    inject_lora_to_model(encoder, dict(LORA_CONF, lora_list=lora_list))
+    encoder.load_state_dict(checkpoint, strict=False)
+    layers = [m for m in encoder.modules() if isinstance(m, Linear)]
+    assert any(m.in_features != m.out_features for m in layers)
+    actual, _ = encoder.eval()(xs, xs_lens)
     torch.testing.assert_close(actual, expected)
 
 
