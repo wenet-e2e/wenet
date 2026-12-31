@@ -346,12 +346,32 @@ def default_cluster(word):
     return unicode_names[0]
 
 
+def print_summary(result, emit_json, name='Overall', source=None):
+    if emit_json:
+        if source is None:
+            emit_json(result, 'overall')
+        else:
+            emit_json(result, 'cluster', name=name, source=source)
+        return
+    if result['all'] != 0:
+        wer = float(result['ins'] + result['sub'] +
+                    result['del']) * 100.0 / result['all']
+    else:
+        wer = 0.0
+    print('%s -> %4.2f %%' % (name, wer), end=' ')
+    print('N=%d C=%d S=%d D=%d I=%d' %
+          (result['all'], result['cor'], result['sub'], result['del'],
+           result['ins']))
+
+
 def usage():
     print("compute-wer.py : compute word error rate (WER) \
           and align recognition results and references.")
     print("         usage : python compute-wer.py [--cs={0,1}] \
           [--cluster=foo] [--ig=ignore_file] [--char={0,1}] [--v={0,1}] \
           [--padding-symbol={space,underline}] test.ref test.hyp > test.wer")
+    print("   --format=FORMAT : text (default) or jsonl. "
+          "Use --v=0 for the overall score only.")
     print("   --mode=MODE : handle reference IDs absent from the hypothesis "
           "file: present (skip, default), all (count deletions), "
           "strict (fail).")
@@ -368,10 +388,17 @@ if __name__ == '__main__':
     verbose = 1
     padding_symbol = ' '
     case_sensitive = False
+    output_format = 'text'
     mode = 'present'
     max_words_per_line = sys.maxsize
     split = None
     while len(sys.argv) > 3:
+        a = '--format='
+        if sys.argv[1].startswith(a):
+            output_format = sys.argv.pop(1)[len(a):]
+            if output_format not in ('text', 'jsonl'):
+                sys.exit("--format must be text or jsonl")
+            continue
         a = '--mode='
         if sys.argv[1].startswith(a):
             mode = sys.argv.pop(1)[len(a):]
@@ -455,6 +482,10 @@ if __name__ == '__main__':
             del sys.argv[1]
             continue
 
+    emit_json = None
+    if output_format == 'jsonl':
+        from error_rate_report import print_jsonl as emit_json
+
     if not case_sensitive:
         ig = set([w.upper() for w in ignore_words])
         ignore_words = ig
@@ -496,7 +527,7 @@ if __name__ == '__main__':
                 continue
         lab = normalize(array[1:], ignore_words, case_sensitive, split)
         rec = rec_set.get(fid, [])
-        if verbose:
+        if verbose and not emit_json:
             print('\nutt: %s' % fid)
 
         for word in rec + lab:
@@ -509,7 +540,10 @@ if __name__ == '__main__':
                 default_words[word] = default_cluster_name
 
         result = calculator.calculate(lab, rec)
-        if verbose:
+        if verbose and emit_json:
+            emit_json(result, 'utterance', id=fid,
+                      hypothesis_present=fid in rec_set)
+        elif verbose:
             if result['all'] != 0:
                 wer = float(result['ins'] + result['sub'] +
                             result['del']) * 100.0 / result['all']
@@ -559,37 +593,21 @@ if __name__ == '__main__':
                 lab1 = lab2
                 rec1 = rec2
 
-    if verbose:
+    if verbose and not emit_json:
         print('==================================================='
               '========================')
         print()
 
     result = calculator.overall()
-    if result['all'] != 0:
-        wer = float(result['ins'] + result['sub'] +
-                    result['del']) * 100.0 / result['all']
-    else:
-        wer = 0.0
-    print('Overall -> %4.2f %%' % wer, end=' ')
-    print('N=%d C=%d S=%d D=%d I=%d' %
-          (result['all'], result['cor'], result['sub'], result['del'],
-           result['ins']))
-    if not verbose:
+    print_summary(result, emit_json)
+    if not verbose and not emit_json:
         print()
 
     if verbose:
         for cluster_id in default_clusters:
             result = calculator.cluster(k
                                         for k in default_clusters[cluster_id])
-            if result['all'] != 0:
-                wer = float(result['ins'] + result['sub'] +
-                            result['del']) * 100.0 / result['all']
-            else:
-                wer = 0.0
-            print('%s -> %4.2f %%' % (cluster_id, wer), end=' ')
-            print('N=%d C=%d S=%d D=%d I=%d' %
-                  (result['all'], result['cor'], result['sub'], result['del'],
-                   result['ins']))
+            print_summary(result, emit_json, cluster_id, 'default')
         if len(cluster_file) > 0:  # compute separated WERs for word clusters
             cluster_id = ''
             cluster = []
@@ -602,15 +620,7 @@ if __name__ == '__main__':
                             word.upper() for word in cluster
                         }
                         result = calculator.cluster(members)
-                        if result['all'] != 0:
-                            wer = float(result['ins'] + result['sub'] +
-                                        result['del']) * 100.0 / result['all']
-                        else:
-                            wer = 0.0
-                        print('%s -> %4.2f %%' % (cluster_id, wer), end=' ')
-                        print('N=%d C=%d S=%d D=%d I=%d' %
-                              (result['all'], result['cor'], result['sub'],
-                               result['del'], result['ins']))
+                        print_summary(result, emit_json, cluster_id, 'custom')
                         cluster_id = ''
                         cluster = []
                     # begin of cluster reached, like <Keyword>
@@ -621,6 +631,7 @@ if __name__ == '__main__':
                     # general terms, like WEATHER / CAR / ...
                     else:
                         cluster.append(token)
-        print()
-        print('======================================='
-              '====================================')
+        if not emit_json:
+            print()
+            print('======================================='
+                  '====================================')

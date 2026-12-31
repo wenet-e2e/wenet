@@ -20,7 +20,6 @@ from typing import List, Tuple
 
 import torch
 from torch.nn.utils.rnn import pad_sequence
-
 from whisper.tokenizer import LANGUAGES as WhiserLanguages
 
 WHISPER_LANGS = tuple(WhiserLanguages.keys())
@@ -357,6 +356,17 @@ def tensor_to_scalar(x):
     if torch.is_tensor(x):
         return x.item()
     return x
+
+
+def str_to_bool(value: str) -> bool:
+    """Type of a boolean argument in argparse. With type=bool, every
+    non-empty string is True, also 'false'."""
+    value = value.lower()
+    if value in ('true', 't', 'yes', 'y', 'on', '1'):
+        return True
+    if value in ('false', 'f', 'no', 'n', 'off', '0', ''):
+        return False
+    raise ValueError('invalid boolean value: {}'.format(value))
 
 
 def is_torch_npu_available() -> bool:

@@ -31,7 +31,7 @@ from torch.utils.data import DataLoader
 
 from wenet.utils.checkpoint import save_checkpoint
 from wenet.utils.common import (TORCH_NPU_AVAILABLE, StepTimer,
-                                get_nested_attribute, lrs_to_str,
+                                get_nested_attribute, lrs_to_str, str_to_bool,
                                 tensor_to_scalar)
 from wenet.utils.ctc_utils import get_blank_id
 from wenet.utils.init_dataset import init_dataset
@@ -114,11 +114,11 @@ def add_lora_args(parser):
     '''
     parser.add_argument("--use_lora",
                         default=False,
-                        type=bool,
+                        type=str_to_bool,
                         help="whether use the lora finetune.")
     parser.add_argument("--only_optimize_lora",
                         default=False,
-                        type=bool,
+                        type=str_to_bool,
                         help="freeze all other paramters and only optimize \
                         LoRA-related prameters.")
     parser.add_argument(
@@ -155,7 +155,7 @@ def add_lora_args(parser):
                         help="lora checkpoint path.")
     parser.add_argument("--lora_reinit",
                         default=False,
-                        type=bool,
+                        type=str_to_bool,
                         help="whether use the lora init, default is zero init.")
     wenet_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     default_yaml = os.path.join(wenet_dir, 'models', 'finetune', 'lora',
@@ -222,12 +222,12 @@ def add_fsdp_args(parser):
     parser.add_argument(
         '--fsdp_cpu_offload',
         default=False,
-        type=bool,
+        type=str_to_bool,
         help='whether to offload parameters to CPU',
     )
     parser.add_argument(
         '--fsdp_sync_module_states',
-        type=bool,
+        type=str_to_bool,
         default=True,
         help='\
         each FSDP module will broadcast module parameters and buffers from \
@@ -363,6 +363,15 @@ def check_modify_and_save_config(args, configs, symbol_table):
     return configs
 
 
+def get_worker_options(args):
+    # DataLoader rejects both options when there are no worker processes
+    if args.num_workers == 0:
+        return {}
+    # NOTE(xcsong): Why we prefer persistent_workers=True ?
+    #   https://discuss.pytorch.org/t/what-are-the-dis-advantages-of-persistent-workers/102110
+    return dict(persistent_workers=True, prefetch_factor=args.prefetch)
+
+
 def init_dataset_and_dataloader(args, configs, tokenizer, seed=777):
     generator = torch.Generator()
     generator.manual_seed(seed)
@@ -388,22 +397,18 @@ def init_dataset_and_dataloader(args, configs, tokenizer, seed=777):
                               partition=False,
                               split='cv')
 
-    # NOTE(xcsong): Why we prefer persistent_workers=True ?
-    #   https://discuss.pytorch.org/t/what-are-the-dis-advantages-of-persistent-workers/102110
     train_data_loader = DataLoader(train_dataset,
                                    batch_size=None,
                                    pin_memory=args.pin_memory,
                                    num_workers=args.num_workers,
-                                   persistent_workers=True,
                                    generator=generator,
-                                   prefetch_factor=args.prefetch)
+                                   **get_worker_options(args))
     cv_data_loader = DataLoader(cv_dataset,
                                 batch_size=None,
                                 pin_memory=args.pin_memory,
                                 num_workers=args.num_workers,
-                                persistent_workers=True,
                                 generator=generator,
-                                prefetch_factor=args.prefetch)
+                                **get_worker_options(args))
     return train_dataset, cv_dataset, train_data_loader, cv_data_loader
 
 
@@ -930,9 +935,8 @@ def reinit_lora(model, args, configs, tokenizer, seed=777):
                             batch_size=None,
                             pin_memory=args.pin_memory,
                             num_workers=args.num_workers,
-                            persistent_workers=True,
                             generator=generator,
-                            prefetch_factor=args.prefetch)
+                            **get_worker_options(args))
     additional_kwargs = {}
     if lora_config["init_config"]["mode"] == "gradient":
         named_grads = estimate_gradient(model, dataloader,
