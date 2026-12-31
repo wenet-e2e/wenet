@@ -24,6 +24,10 @@ class PuncModel:
         self.punc_table = ['<unk>', '', '，', '。', '？', '、']
 
     def split_words(self, text: str):
+        return [word for word, _ in self._split_words(text)]
+
+    def _split_words(self, text: str):
+        """ Words of the text, and whether each is a whole ASCII token """
         if not self.use_jieba:
             self.use_jieba = True
             import logging
@@ -46,9 +50,11 @@ class PuncModel:
 
             if current_language and language != current_language:
                 if current_language == "Chinese":
-                    result_list.extend(jieba.cut(''.join(buffer), HMM=False))
+                    result_list.extend(
+                        (word, False)
+                        for word in jieba.cut(''.join(buffer), HMM=False))
                 else:
-                    result_list.extend(buffer)
+                    result_list.extend((word, True) for word in buffer)
                 buffer = []
 
             buffer.append(token)
@@ -56,9 +62,11 @@ class PuncModel:
 
         if buffer:
             if current_language == "Chinese":
-                result_list.extend(jieba.cut(''.join(buffer), HMM=False))
+                result_list.extend(
+                    (word, False)
+                    for word in jieba.cut(''.join(buffer), HMM=False))
             else:
-                result_list.extend(buffer)
+                result_list.extend((word, True) for word in buffer)
 
         return result_list
 
@@ -68,9 +76,9 @@ class PuncModel:
         batch_text_lens = []
 
         for text in texts:
-            words = self.split_words(text)
-            ids = self.tokenizer.tokens2ids(words)
-            batch_text_words.append(words)
+            pairs = self._split_words(text)
+            ids = self.tokenizer.tokens2ids([word for word, _ in pairs])
+            batch_text_words.append(pairs)
             batch_text_ids.append(ids)
             batch_text_lens.append(len(ids))
 
@@ -87,8 +95,13 @@ class PuncModel:
         for i, out in enumerate(outs):
             punc_id = out[:batch_text_lens[i]]
             sentence = ''
-            for j, word in enumerate(batch_text_words[i]):
-                if _isAllAlpha(word):
+            last, last_ascii = '', False
+            for j, (word, is_ascii) in enumerate(batch_text_words[i]):
+                # the text has a space here, such as between "in" and "2023"
+                separate = (last and (is_ascii or last_ascii)
+                            and last[-1].isascii() and word[0].isascii())
+                last, last_ascii = word, is_ascii
+                if separate or _isAllAlpha(word):
                     word = '▁' + word
                 word += self.punc_table[punc_id[j]]
                 sentence += word
@@ -96,7 +109,7 @@ class PuncModel:
         return result
 
     def __call__(self, text: str):
-        if text != '':
+        if text.strip() != '':
             r = self.add_punc_batch([text])[0]
             return r
         return ''
