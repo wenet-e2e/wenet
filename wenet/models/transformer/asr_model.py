@@ -494,8 +494,7 @@ class ASRModel(torch.nn.Module):
         #   >>> r_hyps_lens
         #   >>> tensor([3, 3, 1])
 
-        # NOTE(Mddct): `pad_sequence` is not supported by ONNX, it is used
-        #   in `reverse_pad_list` thus we have to refine the below code.
+        # Keep the explicit ONNX export path for reverse decoding.
         #   Issue: https://github.com/wenet-e2e/wenet/issues/1113
         # Equal to:
         #   >>> r_hyps = reverse_pad_list(r_hyps, r_hyps_lens, float(self.ignore_id))
