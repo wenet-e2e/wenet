@@ -19,7 +19,6 @@ import time
 from typing import List, Tuple
 
 import torch
-from torch.nn.utils.rnn import pad_sequence
 from whisper.tokenizer import LANGUAGES as WhiserLanguages
 
 WHISPER_LANGS = tuple(WhiserLanguages.keys())
@@ -253,16 +252,21 @@ def reverse_pad_list(ys_pad: torch.Tensor,
     Examples:
         >>> x
         tensor([[1, 2, 3, 4], [5, 6, 7, 0], [8, 9, 0, 0]])
-        >>> pad_list(x, 0)
+        >>> reverse_pad_list(x, torch.tensor([4, 3, 2]), 0)
         tensor([[4, 3, 2, 1],
                 [7, 6, 5, 0],
                 [9, 8, 0, 0]])
 
     """
-    r_ys_pad = pad_sequence([(torch.flip(y.int()[:i], [0]))
-                             for y, i in zip(ys_pad, ys_lens)], True,
-                            pad_value)
-    return r_ys_pad
+    # Gather each valid prefix in reverse order. Pad to the longest
+    # prefix, even if the input contains additional padding columns.
+    # Rescoring lengths can include SOS while the token rows omit it.
+    # Match the original slicing behavior at the end of each row.
+    ys_lens = ys_lens.clamp_max(ys_pad.size(1))
+    positions = torch.arange(ys_lens.max(), device=ys_pad.device)
+    indices = ys_lens.to(ys_pad.device).unsqueeze(1) - 1 - positions
+    reversed_tokens = ys_pad.int().gather(1, indices.clamp_min(0))
+    return reversed_tokens.masked_fill(indices < 0, pad_value)
 
 
 def th_accuracy(pad_outputs: torch.Tensor, pad_targets: torch.Tensor,
