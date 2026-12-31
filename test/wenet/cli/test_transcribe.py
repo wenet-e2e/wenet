@@ -42,3 +42,24 @@ def test_punc_option(tmp_path, monkeypatch, capsys, own_punc_dir):
     transcribe.main()
 
     assert capsys.readouterr().out == " hello。 world。\n"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("in 365 days", " in 365 days"),
+    ("how are you?", " how are you?"),
+    ("play b2b 5", " play b2b 5"),
+    ("in 5天", " in 5天"),
+    ("一年365天", "一年365天"),
+    ("有 3 个", "有3个"),
+])
+def test_punc_keeps_space_between_ascii_words(tmp_path, monkeypatch, text,
+                                              expected):
+    torch.jit.script(PeriodAfterEveryWord()).save(str(tmp_path / "final.zip"))
+    (tmp_path / "units.txt").write_text("<blank> 0\n<unk> 1\n")
+    (tmp_path / "jieba_usr_dict").write_text("")
+    punc = transcribe.load_punc_model(str(tmp_path))
+    # one word per character, as jieba may not be installed
+    monkeypatch.setattr("wenet.cli.punc_model.jieba.cut",
+                        lambda text, HMM: list(text), raising=False)
+
+    assert punc(text).replace("。", "") == expected
