@@ -260,6 +260,9 @@ def reverse_pad_list(ys_pad: torch.Tensor,
     """
     # Gather each valid prefix in reverse order. Pad to the longest
     # prefix, even if the input contains additional padding columns.
+    # Rescoring lengths can include SOS while the token rows omit it.
+    # Match the original slicing behavior at the end of each row.
+    ys_lens = ys_lens.clamp_max(ys_pad.size(1))
     positions = torch.arange(ys_lens.max(), device=ys_pad.device)
     indices = ys_lens.to(ys_pad.device).unsqueeze(1) - 1 - positions
     reversed_tokens = ys_pad.int().gather(1, indices.clamp_min(0))

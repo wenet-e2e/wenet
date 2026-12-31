@@ -15,6 +15,13 @@ def test_reverse_pad_list_mixed_lengths():
         assert reverse(tokens, torch.zeros_like(lengths)).shape == (3, 0)
 
 
+def test_reverse_pad_list_lengths_include_sos():
+    tokens = torch.tensor([[1, 2, 3], [4, 5, -1]])
+    lengths = torch.tensor([4, 3])
+    expected = torch.tensor([[3, 2, 1], [-1, 5, 4]], dtype=torch.int32)
+    assert torch.equal(reverse_pad_list(tokens, lengths), expected)
+
+
 def test_reverse_pad_list_traced_batch_size():
     tokens = torch.tensor([[1, 2, 3], [4, 5, 6]])
     lengths = torch.tensor([3, 1])
