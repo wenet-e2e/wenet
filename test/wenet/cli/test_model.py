@@ -1,8 +1,10 @@
 import numpy as np
+import pytest
 import soundfile as sf
 import torch
 import yaml
 
+import wenet.dataset.processor as processor
 from wenet.cli.model import load_feature
 
 WAV = "test/resources/aishell-BAC009S0724W0121.wav"
@@ -56,3 +58,21 @@ def test_dither_is_off(tmp_path):
                                compute_feature(WAV),
                                rtol=0,
                                atol=0)
+
+
+@pytest.mark.parametrize("resample_conf, sample_rate", [
+    ({"resample_conf": {"resample_rate": 8000}}, 8000),
+    ({"resample_conf": {"resample_rate": 16000}}, 16000),
+    ({}, 16000),
+])
+def test_resample_conf(tmp_path, resample_conf, sample_rate):
+    compute_feature = feature_function(tmp_path, {
+        "fbank_conf": {
+            "num_mel_bins": 40
+        },
+        **resample_conf
+    })
+    sample = processor.decode_wav({"key": "", "wav": WAV})
+    sample = processor.resample(sample, sample_rate)
+    sample = processor.compute_fbank(sample, num_mel_bins=40)
+    torch.testing.assert_close(compute_feature(WAV), sample["feat"])
