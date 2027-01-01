@@ -4,7 +4,7 @@ This roadmap for WeNet.
 WeNet is a community-driven project and we love your feedback and proposals on where we should be heading.
 
 Please open up [issues](https://github.com/wenet-e2e/wenet/issues/) or
-[discussion](https://github.com/wenet-e2e/wenet/discussions) on github to write your proposal.
+discussion on github to write your proposal.
 Feel free to volunteer yourself if you are interested in trying out some items(they do not have to be on the list).
 
 
@@ -46,4 +46,3 @@ Feel free to volunteer yourself if you are interested in trying out some items(t
 - [x] Streaming solution(U2 framework)
 - [x] Production runtime solution with `TorchScript` training and `LibTorch` inference.
 - [x] Unified streaming and non-streaming model(U2 framework)
-
