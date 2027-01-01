@@ -88,9 +88,11 @@ class LabelSmoothingLoss(nn.Module):
         true_dist = torch.zeros_like(x)
         true_dist.fill_(self.smoothing / (self.size - 1))
         ignore = target == self.padding_idx  # (B,)
-        total = len(target) - ignore.sum().item()
         target = target.masked_fill(ignore, 0)  # avoid -1 index
         true_dist.scatter_(1, target.unsqueeze(1), self.confidence)
         kl = self.criterion(torch.log_softmax(x, dim=1), true_dist)
-        denom = total if self.normalize_length else batch_size
-        return kl.masked_fill(ignore.unsqueeze(1), 0).sum() / denom
+        loss = kl.masked_fill(ignore.unsqueeze(1), 0).sum()
+        if self.normalize_length:
+            # A batch containing only padding contributes zero loss.
+            return loss / (~ignore).sum().clamp_min(1)
+        return loss / batch_size
