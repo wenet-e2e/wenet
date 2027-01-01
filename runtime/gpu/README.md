@@ -313,7 +313,7 @@ With dynamic left = False in training and chunk size=16 when inferencing, we tak
 * We only tested mandarin models in `wenetspeech` and `aishell2` and haven't tested models built with English corpus.
 * The bpe models currently are not supported.
 * You need to add a VAD module to split your long audio into segments.
-* Please pad your audio in order to leverage triton inference [dynamic batching](https://github.com/triton-inference-server/server/blob/main/docs/user_guide/architecture.md#models-and-schedulers) feature. We suggest you to pad your audio to nearest length such as 2s, 5s, 10s seconds.
+* Please pad your audio in order to leverage triton inference [dynamic batching](https://github.com/triton-inference-server/server/blob/main/docs/user_guide/model_execution.md#models-and-schedulers) feature. We suggest you to pad your audio to nearest length such as 2s, 5s, 10s seconds.
 * We're still working on improving this solution. If you find any issue, please raise an issue.
 * For streaming pipeline, we haven't implemented `endpoint` feature, which means you have to cut your audio manually.
 * Please use `client.py` as a reference for building an intermediate server between the true clients (e.g., web application) and triton inference server. You may add the padding strategy (for offline model), buffering, vad, endpoint or other preprocessing (for streaming model) in this intermediate server.
