@@ -113,7 +113,7 @@ Where:
 
 ### Offline Model Perf
 Here are the wenetspeech conformer model and aishell2 u2++ perf on T4.
-* Aishell2, FP16, onnx, [U2++ Conformer](http://mobvoi-speech-public.ufile.ucloud.cn/public/wenet/aishell2/20210618_u2pp_conformer_exp.tar.gz)
+* Aishell2, FP16, onnx, U2++ Conformer
 
 |input length|Concurrency|RTF / GPU  |Throughput|Latency_p50 (ms)|Latency_p90 (ms)|Latency_p95 (ms)|Latency_p99 (ms)|
 |------------|-----------|-----------|----------|----------------|----------------|----------------|----------------|
@@ -125,7 +125,7 @@ Here are the wenetspeech conformer model and aishell2 u2++ perf on T4.
 |10s         |50         |0.0009     |108       |476.678         |522.65          |532.693         |562.097         |
 |10s         |100        |0.0009     |110       |921.383         |1001.848        |1029.96         |1067.6          |
 
-* Wenetspeech, FP16, onnx, [Conformer](http://mobvoi-speech-public.ufile.ucloud.cn/public/wenet/wenetspeech/20211025_conformer_exp.tar.gz)
+* Wenetspeech, FP16, onnx, Conformer
 
 |input length|Concurrency|RTF / GPU  |Throughput|Latency_p50 (ms)|Latency_p90 (ms)|Latency_p95 (ms)|Latency_p99 (ms)|
 |------------|-----------|-----------|----------|----------------|----------------|----------------|----------------|
@@ -140,7 +140,7 @@ Here are the wenetspeech conformer model and aishell2 u2++ perf on T4.
 ![overview](./Overview.JPG)
 
 ### Online Model Perf
-* Aishell2, FP16, onnx, [U2++ Conformer](http://mobvoi-speech-public.ufile.ucloud.cn/public/wenet/aishell2/20210618_u2pp_conformer_exp.tar.gz)
+* Aishell2, FP16, onnx, U2++ Conformer
 Our chunksize is 16 * 4 * 10 = 640 ms, so we should care about the perf of latency less than 640ms so that it can be a realtime application.
 
 <table border='0' cellpadding='0' cellspacing='0'>
@@ -313,7 +313,7 @@ With dynamic left = False in training and chunk size=16 when inferencing, we tak
 * We only tested mandarin models in `wenetspeech` and `aishell2` and haven't tested models built with English corpus.
 * The bpe models currently are not supported.
 * You need to add a VAD module to split your long audio into segments.
-* Please pad your audio in order to leverage triton inference [dynamic batching](https://github.com/triton-inference-server/server/blob/main/docs/architecture.md#models-and-schedulers) feature. We suggest you to pad your audio to nearest length such as 2s, 5s, 10s seconds.
+* Please pad your audio in order to leverage triton inference [dynamic batching](https://github.com/triton-inference-server/server/blob/main/docs/user_guide/architecture.md#models-and-schedulers) feature. We suggest you to pad your audio to nearest length such as 2s, 5s, 10s seconds.
 * We're still working on improving this solution. If you find any issue, please raise an issue.
 * For streaming pipeline, we haven't implemented `endpoint` feature, which means you have to cut your audio manually.
 * Please use `client.py` as a reference for building an intermediate server between the true clients (e.g., web application) and triton inference server. You may add the padding strategy (for offline model), buffering, vad, endpoint or other preprocessing (for streaming model) in this intermediate server.
