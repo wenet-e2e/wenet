@@ -22,10 +22,14 @@ from typing import Dict, List, Tuple
 from wenet.text.tokenize_utils import tokenize_by_bpe_model
 
 
-def tokenize(context_list_path, symbol_table, bpe_model=None):
+def tokenize(context_list_path, symbol_table, bpe_model=None, tokenizer=None):
     """ Read biasing list from the biasing list address, tokenize and convert it
-        into token id
+        into token id, with the tokenizer of the model if it is given
     """
+    if tokenizer is not None:
+        with open(context_list_path, "r") as fin:
+            return [tokenizer.tokenize(line.strip())[1] for line in fin]
+
     if bpe_model is not None:
         import sentencepiece as spm
         sp = spm.SentencePieceProcessor()
@@ -117,7 +121,8 @@ class ContextGraph:
                  context_list_path: str,
                  symbol_table: Dict[str, int],
                  bpe_model: str = None,
-                 context_score: float = 6.0):
+                 context_score: float = 6.0,
+                 tokenizer=None):
         """Initialize a ContextGraph with the given ``context_score``.
 
         A root node will be created (**NOTE:** the token of root is hardcoded to -1).
@@ -129,7 +134,7 @@ class ContextGraph:
         """
         self.context_score = context_score
         self.context_list = tokenize(context_list_path, symbol_table,
-                                     bpe_model)
+                                     bpe_model, tokenizer)
         self.num_nodes = 0
         self.root = ContextState(
             id=self.num_nodes,

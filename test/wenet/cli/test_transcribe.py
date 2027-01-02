@@ -1,3 +1,4 @@
+import math
 import shlex
 import sys
 from importlib.util import find_spec
@@ -6,6 +7,7 @@ from types import SimpleNamespace
 from typing import Tuple
 
 import pytest
+import sentencepiece as spm
 import torch
 
 with pytest.MonkeyPatch.context() as mp:
@@ -14,7 +16,15 @@ with pytest.MonkeyPatch.context() as mp:
         mp.setitem(sys.modules, "jieba",
                    SimpleNamespace(load_userdict=lambda path: None))
     from wenet.cli import transcribe
+
 from wenet.cli.hub import Hub  # noqa: E402
+from wenet.models.transformer.asr_model import ASRModel  # noqa: E402
+from wenet.models.transformer.ctc import CTC  # noqa: E402
+from wenet.models.transformer.decoder import BiTransformerDecoder  # noqa: E402
+from wenet.text.bpe_tokenizer import BpeTokenizer  # noqa: E402
+from wenet.text.char_tokenizer import CharTokenizer  # noqa: E402
+from wenet.text.sentencepiece_tokenizer import \
+    SentencepieceTokenizer  # noqa: E402
 
 
 def test_python_package_cli_example(monkeypatch):
@@ -59,7 +69,7 @@ def punc_model(punc_model_dir, monkeypatch):
                          [None, "-pm", "--punc_model_dir"])
 def test_punc_option(punc_model_dir, monkeypatch, capsys,
                      punc_dir_option):
-    model = SimpleNamespace(transcribe=lambda wav: SimpleNamespace(
+    model = SimpleNamespace(transcribe=lambda *args: SimpleNamespace(
         text="hello world"))
     monkeypatch.setattr(transcribe, "load_model", lambda *a, **kw: model)
     monkeypatch.setattr(Hub, "download_model",
@@ -116,3 +126,111 @@ def test_punc_empty_text(punc_model, monkeypatch, text):
 
 def test_split_words(punc_model):
     assert punc_model.split_words("in 365 days") == ["in", "365", "days"]
+
+
+@pytest.fixture
+def asr_model(monkeypatch):
+    """One frame of speech. CTC likes a > b > c, the left to right decoder
+    b > c > a, and the right to left decoder does not care."""
+    model = ASRModel(5, torch.nn.Identity(),
+                     BiTransformerDecoder(5, 4, 1, 4, 1, 1), CTC(5, 4))
+    ctc_probs = torch.tensor([[[0.05, 0.5, 0.4, 0.05, 1e-6]]]).log()
+    decoder_out = torch.tensor([-9.0, -2.0, -0.5, -1.0, 0.0])
+
+    def forward_attention_decoder(hyps, hyps_lens, encoder_out,
+                                  reverse_weight):
+        out = decoder_out.expand(*hyps.shape, -1)
+        return out, torch.zeros_like(out)
+
+    monkeypatch.setattr(model, "_forward_encoder", lambda *args:
+                        (torch.zeros(1, 1, 4), torch.ones(1, 1, 1).bool()))
+    monkeypatch.setattr(model, "ctc_logprobs", lambda *args: ctc_probs)
+    monkeypatch.setattr(model, "forward_attention_decoder",
+                        forward_attention_decoder)
+    model.compute_feature = lambda wav: torch.zeros(1, 4)
+    model.tokenizer = CharTokenizer({
+        "<blank>": 0,
+        "a": 1,
+        "b": 2,
+        "c": 3,
+        "<sos/eos>": 4
+    })
+    return model
+
+
+@pytest.mark.parametrize("options, expected", [
+    ([], "b"),
+    (["--beam", "1"], "a"),
+    (["--context_path"], "c"),
+    (["--context_score", "0", "--context_path"], "b"),
+])
+def test_beam_and_context_options(asr_model, monkeypatch, tmp_path, capsys,
+                                  options, expected):
+    if "--context_path" in options:
+        context_path = tmp_path / "context.txt"
+        context_path.write_text("c\n")
+        options = options + [str(context_path)]
+    monkeypatch.setattr(transcribe, "load_model", lambda *a, **kw: asr_model)
+    monkeypatch.setattr(sys, "argv", ["wenet", "audio.wav"] + options)
+
+    transcribe.main()
+
+    assert capsys.readouterr().out == expected + "\n"
+
+
+def test_rescoring_weights(asr_model):
+    result = asr_model.transcribe("audio.wav")
+    assert result.score == pytest.approx(0.5 * -0.5 + 0.3 * math.log(0.4))
+
+
+def test_transcribe_without_grad(asr_model, monkeypatch):
+    grad_enabled = []
+    decode = asr_model.decode
+
+    def spy(*args, **kwargs):
+        grad_enabled.append(torch.is_grad_enabled())
+        return decode(*args, **kwargs)
+
+    monkeypatch.setattr(asr_model, "decode", spy)
+    asr_model.transcribe("audio.wav")
+    assert grad_enabled == [False]
+
+
+@pytest.fixture(scope="module")
+def lowercase_sentencepiece(tmp_path_factory):
+    prefix = str(tmp_path_factory.mktemp("sp") / "lower")
+    sentences = ["hello world", "hello there", "the whole world"] * 10
+    spm.SentencePieceTrainer.train(sentence_iterator=iter(sentences),
+                                   model_prefix=prefix,
+                                   vocab_size=20,
+                                   hard_vocab_limit=False,
+                                   minloglevel=2)
+    return SentencepieceTokenizer(prefix + ".model")
+
+
+@pytest.mark.parametrize("name", ["bpe", "sentencepiece"])
+def test_context_uses_the_tokenizer_of_the_model(monkeypatch, tmp_path, capsys,
+                                                 lowercase_sentencepiece,
+                                                 name):
+    tokenizer = lowercase_sentencepiece
+    if name == "bpe":
+        tokenizer = BpeTokenizer(
+            "test/resources/librispeech.train_960_unigram5000.bpemodel",
+            "test/resources/librispeech.words.txt")
+    model = SimpleNamespace(
+        tokenizer=tokenizer,
+        transcribe=lambda wav, beam_size, context_graph: SimpleNamespace(
+            text=str(context_graph.context_list)))
+    context_path = tmp_path / "context.txt"
+    context_path.write_text("hello world\n")
+    monkeypatch.setattr(transcribe, "load_model", lambda *a, **kw: model)
+    monkeypatch.setattr(
+        sys, "argv",
+        ["wenet", "audio.wav", "--context_path",
+         str(context_path)])
+
+    transcribe.main()
+
+    tokens, ids = tokenizer.tokenize("hello world")
+    assert "<unk>" not in tokens
+    assert capsys.readouterr().out == "{}\n".format([ids])
