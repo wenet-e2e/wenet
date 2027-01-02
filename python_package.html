@@ -100,20 +100,13 @@ pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </s
 </section>
 <section id="command-line-usage">
 <h2>Command line Usage<a class="headerlink" href="#command-line-usage" title="Link to this heading"></a></h2>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>wenet<span class="w"> </span>--language<span class="w"> </span>chinese<span class="w"> </span>audio.wav
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>wenet<span class="w"> </span>-m<span class="w"> </span>wenetspeech<span class="w"> </span>audio.wav
 </pre></div>
 </div>
-<p>You can specify the following parameters.</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">-l</span></code> or <code class="docutils literal notranslate"><span class="pre">--language</span></code>: chinese/english are supported now.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">-m</span></code> or <code class="docutils literal notranslate"><span class="pre">--model_dir</span></code>: your own model dir</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">-g</span></code> or <code class="docutils literal notranslate"><span class="pre">--gpu</span></code>: the device id of gpu, default value -1 represents for cpu.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">-t</span></code> or <code class="docutils literal notranslate"><span class="pre">--show_tokens_info</span></code>: show the token level information such as timestamp, confidence, etc.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--align</span></code>: force align the input audio and transcript</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--label</span></code>: the input label to align</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--paraformer</span></code>: use the best Chinese model</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--device</span></code>: specify the backend accelerator (cuda/npu/cpu)</p></li>
-</ul>
+<p>Use <code class="docutils literal notranslate"><span class="pre">-m</span></code> or <code class="docutils literal notranslate"><span class="pre">--model</span></code> to select a built-in model (such as <code class="docutils literal notranslate"><span class="pre">wenetspeech</span></code> or
+<code class="docutils literal notranslate"><span class="pre">paraformer</span></code>) or a local model directory. The default is <code class="docutils literal notranslate"><span class="pre">wenetspeech</span></code>.
+Use <code class="docutils literal notranslate"><span class="pre">--device</span></code> to select <code class="docutils literal notranslate"><span class="pre">cpu</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">cuda</span></code>, or <code class="docutils literal notranslate"><span class="pre">npu</span></code>.
+Run <code class="docutils literal notranslate"><span class="pre">wenet</span> <span class="pre">--help</span></code> for the full list of options.</p>
 </section>
 <section id="python-programming-usage">
 <h2>Python Programming Usage<a class="headerlink" href="#python-programming-usage" title="Link to this heading"></a></h2>
