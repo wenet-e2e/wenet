@@ -1,5 +1,7 @@
+import shlex
 import sys
 from importlib.util import find_spec
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Tuple
 
@@ -13,6 +15,17 @@ with pytest.MonkeyPatch.context() as mp:
                    SimpleNamespace(load_userdict=lambda path: None))
     from wenet.cli import transcribe
 from wenet.cli.hub import Hub  # noqa: E402
+
+
+def test_python_package_cli_example(monkeypatch):
+    guide = Path(__file__).resolve().parents[3] / "docs/python_package.md"
+    lines = guide.read_text(encoding="utf-8").splitlines()
+    command = next(line for line in lines if line.startswith("wenet "))
+    monkeypatch.setattr(sys, "argv", shlex.split(command))
+
+    args = transcribe.get_args()
+    assert args.model == "wenetspeech"
+    assert args.audio_file == "audio.wav"
 
 
 class PeriodAfterEveryWord(torch.nn.Module):

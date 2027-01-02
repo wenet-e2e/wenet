@@ -19,19 +19,13 @@ pip install -e .
 ## Command line Usage
 
 ``` sh
-wenet --language chinese audio.wav
+wenet -m wenetspeech audio.wav
 ```
 
-You can specify the following parameters.
-
-* `-l` or `--language`: chinese/english are supported now.
-* `-m` or `--model_dir`: your own model dir
-* `-g` or `--gpu`: the device id of gpu, default value -1 represents for cpu.
-* `-t` or `--show_tokens_info`: show the token level information such as timestamp, confidence, etc.
-* `--align`: force align the input audio and transcript
-* `--label`: the input label to align
-* `--paraformer`: use the best Chinese model
-* `--device`: specify the backend accelerator (cuda/npu/cpu)
+Use `-m` or `--model` to select a built-in model (such as `wenetspeech` or
+`paraformer`) or a local model directory. The default is `wenetspeech`.
+Use `--device` to select `cpu` (the default), `cuda`, or `npu`.
+Run `wenet --help` for the full list of options.
 
 ## Python Programming Usage
 
