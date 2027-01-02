@@ -16,6 +16,7 @@ import argparse
 
 from wenet.cli.model import load_model
 from wenet.cli.punc_model import load_model as load_punc_model
+from wenet.utils.context_graph import ContextGraph
 
 
 def get_args():
@@ -66,7 +67,13 @@ def main():
     args = get_args()
     # TODO(Binbin Zhang): Add other feature, such as device, paraformer, ...
     model = load_model(args.model, device=args.device)
-    result = model.transcribe(args.audio_file)
+    context_graph = None
+    if args.context_path is not None:
+        context_graph = ContextGraph(args.context_path,
+                                     model.tokenizer.symbol_table,
+                                     context_score=args.context_score,
+                                     tokenizer=model.tokenizer)
+    result = model.transcribe(args.audio_file, args.beam, context_graph)
     text = result.text
     if args.punc:
         punc_model = load_punc_model(args.punc_model_dir, device=args.device)

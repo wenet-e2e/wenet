@@ -341,7 +341,11 @@ class ASRModel(torch.nn.Module):
                 reverse_weight, infos)
         return results
 
-    def transcribe(self, wav: str):
+    @torch.no_grad()
+    def transcribe(self,
+                   wav: str,
+                   beam_size: int = 5,
+                   context_graph: ContextGraph = None):
         """Transcribe for cli"""
         assert hasattr(self, 'compute_feature')  # Dynamic inject in cli
         assert hasattr(self, 'tokenizer')  # Dynamic inject in cli
@@ -350,8 +354,13 @@ class ASRModel(torch.nn.Module):
         speech = self.compute_feature(wav).to(device)
         speech_lengths = torch.tensor([speech.size(0)], device=device)
         speech = speech.unsqueeze(0)
-        results = self.decode([self.default_decode_method], speech,
-                              speech_lengths)
+        results = self.decode([self.default_decode_method],
+                              speech,
+                              speech_lengths,
+                              beam_size=beam_size,
+                              ctc_weight=0.3,
+                              reverse_weight=0.5,
+                              context_graph=context_graph)
         result = results[self.default_decode_method][0]
         result.text = self.tokenizer.detokenize(result.tokens)[0]
         return result
