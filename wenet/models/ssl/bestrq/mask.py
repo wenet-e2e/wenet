@@ -66,6 +66,7 @@ def compute_mask_indices_v2(
         no_overlap: bool = False,
         min_space: int = 1,
         device=torch.device('cpu'),
+        independent_short_masks: bool = False,
 ):
     bsz, all_sz = shape
     mask = np.full((bsz, all_sz), False)
@@ -76,7 +77,7 @@ def compute_mask_indices_v2(
 
     all_num_mask = max(min_masks, all_num_mask)
 
-    mask_idcs = []
+    mask_idcs = {}
     for i in range(bsz):
         if padding_mask is not None and not isinstance(padding_mask, bytes):
             sz = all_sz - padding_mask[i].sum()
@@ -87,6 +88,13 @@ def compute_mask_indices_v2(
         else:
             sz = all_sz
             num_mask = all_num_mask
+
+        # BEST-RQ can train on unequal mask counts. If there are too few
+        # starts, use all available targets without limiting other rows.
+        if independent_short_masks and (num_mask == 0 or sz <= num_mask):
+            if num_mask:
+                mask[i, :sz] = True
+            continue
 
         if mask_type == 'static':
             lengths = np.full(num_mask, mask_length)
@@ -148,10 +156,10 @@ def compute_mask_indices_v2(
                 for offset in range(lengths[j])
             ])
 
-        mask_idcs.append(np.unique(mask_idc[mask_idc < sz]))
+        mask_idcs[i] = np.unique(mask_idc[mask_idc < sz])
 
-    min_len = min([len(m) for m in mask_idcs])
-    for i, mask_idc in enumerate(mask_idcs):
+    min_len = min(map(len, mask_idcs.values()), default=0)
+    for i, mask_idc in mask_idcs.items():
         if len(mask_idc) > min_len:
             mask_idc = np.random.choice(mask_idc, min_len, replace=False)
         mask[i, mask_idc] = True
